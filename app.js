@@ -68,7 +68,7 @@
   const handOwnerTitleEl = document.getElementById('handOwnerTitle');
   const handRegBadgeEl = document.getElementById('handRegBadge');
   const playerHandEl = document.getElementById('playerHand');
-  const dosModeToggle = document.getElementById('dosModeToggle');
+  const dosModeBtn = document.getElementById('dosModeBtn');
   const compactBtn = document.getElementById('compactBtn');
   const sortRankBtn = document.getElementById('sortRankBtn');
   const sortSuitBtn = document.getElementById('sortSuitBtn');
@@ -914,8 +914,8 @@
   });
 
   // Event Listeners
-  dosModeToggle.addEventListener('change', (e) => {
-    document.body.classList.toggle('dos-mode', e.target.checked);
+  dosModeBtn.addEventListener('click', () => {
+    document.body.classList.toggle('dos-mode');
   });
 
   compactBtn.addEventListener('click', () => {
