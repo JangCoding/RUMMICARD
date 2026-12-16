@@ -55,6 +55,7 @@
   const infoBtn = document.getElementById('infoBtn');
   const infoPopoverEl = document.getElementById('infoPopover');
   const boardGroupsEl = document.getElementById('boardGroups');
+  const turnWaitBadgeEl = document.getElementById('turnWaitBadge');
   const playGroupBtn = document.getElementById('playGroupBtn');
   const returnToHandBtn = document.getElementById('returnToHandBtn');
   const resetTurnBtn = document.getElementById('resetTurnBtn');
@@ -848,6 +849,15 @@
     renderActionBar();
     renderSortButtons();
     renderHand();
+
+    if (state.isOnline && !isMyTurn() && !state.gameOver) {
+      const active = getCurrentPlayer();
+      const nick = active && active.nickname ? `[${active.nickname}]` : '';
+      turnWaitBadgeEl.textContent = `${active ? active.name : ''}${nick} 플레이 중`;
+      turnWaitBadgeEl.classList.remove('hidden');
+    } else {
+      turnWaitBadgeEl.classList.add('hidden');
+    }
   }
 
   // Hamburger menu

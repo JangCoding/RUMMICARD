@@ -1,3 +1,7 @@
+:root {
+  color-scheme: light;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -322,11 +326,37 @@ body {
 
 /* Table Area */
 .table-area {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 12px 18px;
+}
+
+.turn-wait-badge {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  background: rgba(255, 252, 246, 0.78);
+  color: #3d352e;
+  border: 1px solid rgba(120, 107, 93, 0.35);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 40;
+  backdrop-filter: blur(2px);
+  box-shadow: 0 4px 14px rgba(61, 53, 46, 0.12);
+  white-space: nowrap;
+}
+
+body.dos-mode .turn-wait-badge {
+  background: rgba(12, 12, 12, 0.82);
+  color: #cccccc;
+  border-color: #777777;
 }
 
 .table-header {
