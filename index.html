@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RummiCard</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Main Lobby Screen -->
+  <section id="lobbyScreen" class="lobby-screen">
+    <div class="lobby-card">
+      <h1 class="lobby-title">RummiCard</h1>
+      <p class="lobby-sub">Poker Meld Edition</p>
+
+      <div id="lobbyMainStep" class="lobby-step">
+        <div class="lobby-mode-switch">
+          <button class="btn lobby-mode-btn active" id="modeLocalBtn" data-mode="local">LOCAL</button>
+          <button class="btn lobby-mode-btn" id="modeOnlineBtn" data-mode="online">ONLINE</button>
+        </div>
+        <button class="btn btn-success lobby-main-btn" id="lobbyPlayBtn">PLAY</button>
+        <button class="btn btn-outline lobby-main-btn" id="lobbyJoinBtn">JOIN</button>
+      </div>
+
+      <div id="lobbyCountStep" class="lobby-step hidden">
+        <div class="lobby-step-label">인원 선택</div>
+        <div class="lobby-count-buttons">
+          <button class="btn btn-primary lobby-count-btn" data-start-players="1">1P</button>
+          <button class="btn btn-primary lobby-count-btn" data-start-players="2">2P</button>
+          <button class="btn btn-primary lobby-count-btn" data-start-players="3">3P</button>
+          <button class="btn btn-primary lobby-count-btn" data-start-players="4">4P</button>
+        </div>
+        <button class="btn btn-outline lobby-back-btn" id="lobbyBackBtn">BACK</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game Screen -->
+  <div id="gameScreen" class="game-screen hidden">
+  <header class="topbar">
+    <div class="brand">
+      <h1>RummiCard</h1>
+    </div>
+    <button class="btn btn-sm btn-outline hamburger-btn" id="menuToggleBtn" aria-label="메뉴 열기">☰</button>
+    <div id="menuPanel" class="menu-panel hidden">
+      <div class="menu-section">
+        <label class="toggle-label" title="멀리서 보면 흑백 DOS 터미널처럼 보이는 위장 모드">
+          <input type="checkbox" id="dosModeToggle" />
+          <span>DOS 모드</span>
+        </label>
+      </div>
+      <div class="menu-section">
+        <button class="btn btn-sm btn-outline" id="rulesBtn">규칙 보기</button>
+        <button class="btn btn-sm btn-outline" id="goLobbyBtn">메인으로</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="table-area">
+    <div class="table-header">
+      <span id="deckCountLabel" class="deck-count-label">( 남은 카드 : 34 장 )</span>
+      <button class="btn btn-sm btn-outline compact-btn" id="compactBtn">미니</button>
+    </div>
+    <div id="boardGroups" class="board-groups"></div>
+  </main>
+
+  <div class="players-row">
+    <section class="players-bar" id="playersBar"></section>
+    <div class="info-wrap">
+      <button class="btn btn-sm btn-outline info-btn" id="infoBtn">INFO</button>
+      <div id="infoPopover" class="info-popover hidden"></div>
+    </div>
+  </div>
+
+  <section class="action-bar">
+    <button class="btn btn-primary" id="playGroupBtn" disabled>PLAY</button>
+    <button class="btn btn-outline" id="returnToHandBtn" disabled>Undo</button>
+    <button class="btn btn-warning" id="resetTurnBtn">RESET</button>
+    <button class="btn btn-success" id="endTurnBtn">PASS</button>
+  </section>
+
+  <section class="hand-area">
+    <div class="hand-header">
+      <div class="hand-title">
+        <h2 id="handOwnerTitle">1P</h2>
+        <span id="handRegBadge" class="badge badge-wait">미등록</span>
+      </div>
+      <div class="hand-sort">
+        <button class="btn btn-sm btn-sort-active" id="sortRankBtn"># ▲</button>
+        <button class="btn btn-sm btn-outline" id="sortSuitBtn">♠ ▲</button>
+      </div>
+    </div>
+    <div id="playerHand" class="hand-cards"></div>
+  </section>
+  </div><!-- /#gameScreen -->
+
+  <!-- Create Room Modal -->
+  <div id="createRoomModal" class="modal hidden">
+    <div class="modal-content room-modal-content">
+      <div class="modal-header">
+        <h2>CREATE ROOM</h2>
+        <button class="btn btn-sm btn-outline" id="closeCreateRoomBtn">닫기</button>
+      </div>
+      <div class="room-code-box">
+        <span class="room-code-label">방 번호</span>
+        <strong id="roomCodeDisplay" class="room-code-value">A1B2C</strong>
+      </div>
+      <div class="room-actions-row">
+        <button class="btn btn-primary" id="shareRoomBtn">공유하기</button>
+        <button class="btn btn-sm btn-outline" id="simJoinBtn" title="테스트용 게스트 입장">+ 테스트 입장</button>
+      </div>
+      <div id="shareFeedback" class="room-feedback"></div>
+      <div class="room-players-wrap">
+        <div class="room-players-label">PLAYERS</div>
+        <div id="roomPlayerSlots" class="room-player-slots"></div>
+      </div>
+      <button class="btn btn-success lobby-main-btn" id="startOnlineGameBtn" disabled>START GAME</button>
+    </div>
+  </div>
+
+  <!-- Join Room Modal -->
+  <div id="joinRoomModal" class="modal hidden">
+    <div class="modal-content room-modal-content">
+      <div class="modal-header">
+        <h2>JOIN ROOM</h2>
+      </div>
+      <p class="room-join-desc">코드 입력(5자리)</p>
+      <input
+        type="text"
+        id="joinRoomInput"
+        class="room-code-input"
+        maxlength="5"
+        placeholder="_____"
+        autocomplete="off"
+      />
+      <div id="joinRoomFeedback" class="room-feedback"></div>
+      <div class="room-actions-row">
+        <button class="btn btn-success" id="confirmJoinBtn" style="flex: 1">JOIN</button>
+        <button class="btn btn-outline" id="cancelJoinBtn">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>루미카드: 포커 족보 에디션 규칙</h2>
+        <button class="btn btn-sm btn-outline" id="closeRulesBtn">닫기</button>
+      </div>
+      <div class="modal-body">
+        <ul>
+          <li><strong>덱 구성:</strong> 트럼프 52장 + 조커 2장 = 54장 (4문양 ♠♣♥♦ 별개 색상)</li>
+          <li><strong>시작 패:</strong> 2~3인 각 10장 / 4인 각 7장</li>
+          <li><strong>점수:</strong> A=1점, 2~10=숫자 그대로, J=10점, Q=11점, K=12점, 조커=대체 카드 점수</li>
+          <li><strong>첫 등록:</strong> 합계 <strong>12점 이상</strong>, <strong>투카드 제외</strong> 모든 족보 가능 (스리카드·포카인드·숏/롱 스트레이트·풀하우스)</li>
+          <li><strong>등록 이후:</strong> 테이블 족보를 자유롭게 분해·재조립 가능. 낼 패가 없으면 1장 뽑고 턴 종료.</li>
+          <li><strong>조커:</strong> 투카드(2장) 포함 모든 족보에 사용 가능(단, 조커 2장만으로는 불가). 테이블 조커는 실제 카드로 교체 후 다른 족보에 즉시 사용 가능.</li>
+          <li><strong>허용 족보 (6종):</strong>
+            <ul>
+              <li><strong>투카드:</strong> 같은 숫자 2장 (첫등록 불가)</li>
+              <li><strong>스리카드:</strong> 같은 숫자 3장</li>
+              <li><strong>포카인드:</strong> 같은 숫자 4장</li>
+              <li><strong>숏 스트레이트:</strong> 같은 문양 연속 숫자 3~4장 (A는 A-2-3 또는 Q-K-A만)</li>
+              <li><strong>롱 스트레이트:</strong> 문양 무관 연속 숫자 5장 이상</li>
+              <li><strong>풀하우스:</strong> 스리카드 + 투카드 (총 5장)</li>
+            </ul>
+          </li>
+          <li><strong>승리 조건:</strong> 손패 0장(일반 승리) 또는 턴 종료 시 조커 없는 순수 동일 문양 10-J-Q-K-A 완성(즉시 승리)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Win Modal -->
+  <div id="winModal" class="modal hidden">
+    <div class="modal-content win-modal-content">
+      <h2 id="winTitle">승리!</h2>
+      <div class="win-actions">
+        <button class="btn btn-primary" id="playAgainBtn">REPLAY</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="meldReasonPopup" class="reason-popup hidden"></div>
+
+  <script src="rules.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
