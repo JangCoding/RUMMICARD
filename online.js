@@ -41,7 +41,7 @@
     roomListener = null;
   }
 
-  const ROOM_TTL_MS = 60 * 60 * 1000; // 1시간 미활동 시 방 폐쇄
+  const ROOM_TTL_MS = 15 * 60 * 1000; // 15분 미활동 시 방 폐쇄
 
   function isRoomExpired(data) {
     const ts = data.lastActiveAt || data.createdAt || 0;

@@ -383,7 +383,7 @@
   function updateWinModalReplayBtn() {
     if (state.isOnline && !isRoomHost) {
       playAgainBtn.disabled = true;
-      playAgainBtn.textContent = '방장 대기 중...';
+      playAgainBtn.textContent = 'Waiting . . .';
     } else {
       playAgainBtn.disabled = false;
       playAgainBtn.textContent = 'REPLAY';
@@ -849,7 +849,7 @@
     const player = getViewingPlayer();
     if (!player) return;
     const label = formatPlayerLabel(player);
-    handOwnerTitleEl.textContent = state.isOnline && !isMyTurn() ? `${label} (대기)` : label;
+    handOwnerTitleEl.textContent = state.isOnline && !isMyTurn() ? `${label} (Wait)` : label;
     if (player.registered) {
       handRegBadgeEl.className = 'badge hidden';
       handRegBadgeEl.textContent = '';
@@ -1169,7 +1169,7 @@
       if (window.RummiOnline) window.RummiOnline.detachRoom();
       createRoomModal.classList.add('hidden');
       showLobbyScreen();
-      joinRoomFeedbackEl.textContent = '방에서 퇴장되었습니다.';
+      joinRoomFeedbackEl.textContent = 'Kicked from room';
       joinRoomFeedbackEl.className = 'room-feedback error';
       return;
     }
@@ -1288,7 +1288,7 @@
     });
     hostNicknameInput.classList.toggle('hidden', !isRoomHost);
     startOnlineGameBtn.disabled = !isRoomHost || roomPlayers.length < 2;
-    startOnlineGameBtn.textContent = isRoomHost ? 'START GAME' : '방장 대기 중...';
+    startOnlineGameBtn.textContent = isRoomHost ? 'START GAME' : 'Waiting . . .';
     simJoinBtn.classList.toggle('hidden', !isRoomHost);
     simJoinBtn.disabled = roomPlayers.length >= 4;
   }
@@ -1452,7 +1452,7 @@
     saveNickname(nick);
     currentRoomCode = code;
     if (window.RummiOnline && window.RummiOnline.isAvailable()) {
-      joinRoomFeedbackEl.textContent = `방 [${code}] 연결 중...`;
+      joinRoomFeedbackEl.textContent = `Connecting [${code}]...`;
       joinRoomFeedbackEl.className = 'room-feedback';
       try {
         await window.RummiOnline.joinRoom(code, nick, handleOnlineRoomUpdate);
@@ -1461,12 +1461,12 @@
         shareFeedbackEl.textContent = '';
         createRoomModal.classList.remove('hidden');
       } catch (err) {
-        joinRoomFeedbackEl.textContent = err.message || '방 입장 실패';
+        joinRoomFeedbackEl.textContent = err.message || 'Join failed';
         joinRoomFeedbackEl.className = 'room-feedback error';
       }
       return;
     }
-    joinRoomFeedbackEl.textContent = `방 [${code}] 연결 중...`;
+    joinRoomFeedbackEl.textContent = `Connecting [${code}]...`;
     joinRoomFeedbackEl.className = 'room-feedback';
   }
 
