@@ -364,17 +364,17 @@
 
     switch (ev.type) {
       case 'two_card':
-        return `${rankStr} 2-Card`;
+        return `${rankStr} 2 Card`;
       case 'three_card':
-        return `${rankStr} 3-Card`;
+        return `${rankStr} 3 Card`;
       case 'four_card':
-        return `${rankStr} 4-Card`;
+        return `${rankStr} 4 Card`;
       case 'short_straight':
-        return 'Short-Straight';
+        return 'Short Straight';
       case 'long_straight':
-        return 'Long-Straight';
+        return 'Long Straight';
       case 'full_house':
-        return 'Full-House';
+        return 'Full House';
       default:
         return ev.name;
     }

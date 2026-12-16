@@ -161,31 +161,109 @@
 
   <!-- Rules Modal -->
   <div id="rulesModal" class="modal hidden">
-    <div class="modal-content">
+    <div class="modal-content rules-modal-content">
       <div class="modal-header">
-        <h2>루미카드: 포커 족보 에디션 규칙</h2>
+        <h2>RummiCard Rules</h2>
         <button class="btn btn-sm btn-outline" id="closeRulesBtn">닫기</button>
       </div>
-      <div class="modal-body">
-        <ul>
-          <li><strong>덱 구성:</strong> 트럼프 52장 + 조커 2장 = 54장 (4문양 ♠♣♥♦ 별개 색상)</li>
-          <li><strong>시작 패:</strong> 2~3인 각 10장 / 4인 각 7장</li>
-          <li><strong>점수:</strong> A=1점, 2~10=숫자 그대로, J=10점, Q=11점, K=12점, 조커=대체 카드 점수</li>
-          <li><strong>첫 등록:</strong> 합계 <strong>12점 이상</strong>, <strong>투카드 제외</strong> 모든 족보 가능 (스리카드·포카인드·숏/롱 스트레이트·풀하우스)</li>
-          <li><strong>등록 이후:</strong> 테이블 족보를 자유롭게 분해·재조립 가능. 낼 패가 없으면 1장 뽑고 턴 종료.</li>
-          <li><strong>조커:</strong> 투카드(2장) 포함 모든 족보에 사용 가능(단, 조커 2장만으로는 불가). 테이블 조커는 실제 카드로 교체 후 다른 족보에 즉시 사용 가능.</li>
-          <li><strong>허용 족보 (6종):</strong>
-            <ul>
-              <li><strong>투카드:</strong> 같은 숫자 2장 (첫등록 불가)</li>
-              <li><strong>스리카드:</strong> 같은 숫자 3장</li>
-              <li><strong>포카인드:</strong> 같은 숫자 4장</li>
-              <li><strong>숏 스트레이트:</strong> 같은 문양 연속 숫자 3~4장 (A는 A-2-3 또는 Q-K-A만)</li>
-              <li><strong>롱 스트레이트:</strong> 문양 무관 연속 숫자 5장 이상</li>
-              <li><strong>풀하우스:</strong> 스리카드 + 투카드 (총 5장)</li>
-            </ul>
-          </li>
-          <li><strong>승리 조건:</strong> 손패 0장(일반 승리) 또는 턴 종료 시 조커 없는 순수 동일 문양 10-J-Q-K-A 완성(즉시 승리)</li>
-        </ul>
+      <div class="rules-summary-grid">
+        <div class="rule-chip"><strong>덱 / 시작패</strong><span>54장 (조커 2) · 1~3인 10장 / 4인 7장</span></div>
+        <div class="rule-chip"><strong>점수</strong><span>A=1 · 2~10=숫자 · J=10 · Q=11 · K=12</span></div>
+        <div class="rule-chip"><strong>첫 등록</strong><span>합계 12점 이상 (2 Card 제외)</span></div>
+        <div class="rule-chip"><strong>조커</strong><span>모든 족보 가능 (조커 2장만 불가)</span></div>
+      </div>
+
+      <div class="rules-melds-title">허용 족보 (6종)</div>
+      <div class="rules-melds-list">
+        <div class="rule-meld-item">
+          <div class="rule-meld-info">
+            <strong>2 Card</strong> <span class="badge badge-info">첫등록 불가</span>
+            <p>같은 숫자 2장</p>
+          </div>
+          <div class="rule-meld-cards">
+            <div class="card mini suit-H"><div class="card-top">7</div><div class="card-center">♥</div></div>
+            <div class="card mini suit-S"><div class="card-top">7</div><div class="card-center">♠</div></div>
+          </div>
+        </div>
+
+        <div class="rule-meld-item">
+          <div class="rule-meld-info">
+            <strong>3 Card</strong>
+            <p>같은 숫자 3장</p>
+          </div>
+          <div class="rule-meld-cards">
+            <div class="card mini suit-S"><div class="card-top">5</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-H"><div class="card-top">5</div><div class="card-center">♥</div></div>
+            <div class="card mini suit-D"><div class="card-top">5</div><div class="card-center">♦</div></div>
+          </div>
+        </div>
+
+        <div class="rule-meld-item">
+          <div class="rule-meld-info">
+            <strong>4 Card</strong>
+            <p>같은 숫자 4장</p>
+          </div>
+          <div class="rule-meld-cards">
+            <div class="card mini suit-S"><div class="card-top">K</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-H"><div class="card-top">K</div><div class="card-center">♥</div></div>
+            <div class="card mini suit-D"><div class="card-top">K</div><div class="card-center">♦</div></div>
+            <div class="card mini suit-C"><div class="card-top">K</div><div class="card-center">♣</div></div>
+          </div>
+        </div>
+
+        <div class="rule-meld-item">
+          <div class="rule-meld-info">
+            <strong>Short Straight</strong>
+            <p>같은 문양 연속 3~4장 (A-2-3 / Q-K-A)</p>
+          </div>
+          <div class="rule-meld-cards">
+            <div class="card mini suit-D"><div class="card-top">4</div><div class="card-center">♦</div></div>
+            <div class="card mini suit-D"><div class="card-top">5</div><div class="card-center">♦</div></div>
+            <div class="card mini suit-D"><div class="card-top">6</div><div class="card-center">♦</div></div>
+          </div>
+        </div>
+
+        <div class="rule-meld-item">
+          <div class="rule-meld-info">
+            <strong>Long Straight</strong>
+            <p>문양 무관 연속 5장 이상</p>
+          </div>
+          <div class="rule-meld-cards">
+            <div class="card mini suit-S"><div class="card-top">3</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-H"><div class="card-top">4</div><div class="card-center">♥</div></div>
+            <div class="card mini suit-D"><div class="card-top">5</div><div class="card-center">♦</div></div>
+            <div class="card mini suit-C"><div class="card-top">6</div><div class="card-center">♣</div></div>
+            <div class="card mini suit-S"><div class="card-top">7</div><div class="card-center">♠</div></div>
+          </div>
+        </div>
+
+        <div class="rule-meld-item">
+          <div class="rule-meld-info">
+            <strong>Full House</strong>
+            <p>3 Card + 2 Card (총 5장)</p>
+          </div>
+          <div class="rule-meld-cards">
+            <div class="card mini suit-S"><div class="card-top">8</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-H"><div class="card-top">8</div><div class="card-center">♥</div></div>
+            <div class="card mini suit-D"><div class="card-top">8</div><div class="card-center">♦</div></div>
+            <div class="card mini suit-C"><div class="card-top">Q</div><div class="card-center">♣</div></div>
+            <div class="card mini suit-H"><div class="card-top">Q</div><div class="card-center">♥</div></div>
+          </div>
+        </div>
+
+        <div class="rule-meld-item rule-meld-royal">
+          <div class="rule-meld-info">
+            <strong>Royal Straight Flush</strong> <span class="badge badge-royal">즉시 승리</span>
+            <p>조커 없이 동일 문양 10-J-Q-K-A</p>
+          </div>
+          <div class="rule-meld-cards">
+            <div class="card mini suit-S"><div class="card-top">10</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-S"><div class="card-top">J</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-S"><div class="card-top">Q</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-S"><div class="card-top">K</div><div class="card-center">♠</div></div>
+            <div class="card mini suit-S"><div class="card-top">A</div><div class="card-center">♠</div></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

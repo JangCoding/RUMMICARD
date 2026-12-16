@@ -12,12 +12,12 @@
   const SUIT_NAMES = { S: '스페이드', C: '클로버', H: '하트', D: '다이아' };
 
   const MELD_NAMES = {
-    two_card: '투카드',
-    three_card: '스리카드',
-    four_card: '포카인드',
-    short_straight: '숏 스트레이트',
-    long_straight: '롱 스트레이트',
-    full_house: '풀하우스',
+    two_card: '2 Card',
+    three_card: '3 Card',
+    four_card: '4 Card',
+    short_straight: 'Short Straight',
+    long_straight: 'Long Straight',
+    full_house: 'Full House',
   };
 
   function rankLabel(rank) {
@@ -293,7 +293,7 @@
               return {
                 valid: true,
                 type: 'long_straight',
-                name: isRoyal ? '로열 스트레이트 플러시' : MELD_NAMES.long_straight,
+                name: isRoyal ? 'Royal Straight Flush' : MELD_NAMES.long_straight,
                 score: bestStraightScore,
                 canFirstRegister: true,
                 isRoyalStraightFlush: isRoyal,
