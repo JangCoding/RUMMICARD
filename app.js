@@ -25,6 +25,7 @@
 
   // DOM Elements
   const lobbyScreenEl = document.getElementById('lobbyScreen');
+  const lobbyBgPatternEl = document.getElementById('lobbyBgPattern');
   const gameScreenEl = document.getElementById('gameScreen');
   const lobbyMainStepEl = document.getElementById('lobbyMainStep');
   const lobbyCountStepEl = document.getElementById('lobbyCountStep');
@@ -1486,6 +1487,27 @@
       renderRoomSlots();
     }
   });
+
+  function renderLobbyBackground() {
+    if (!lobbyBgPatternEl) return;
+    lobbyBgPatternEl.innerHTML = '';
+    const pool = R.shuffleDeck(R.createDeck()).concat(R.shuffleDeck(R.createDeck()));
+    let idx = 0;
+    const rows = 16;
+    const cols = 22;
+    for (let r = 0; r < rows; r++) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'lobby-bg-row';
+      for (let c = 0; c < cols; c++) {
+        const card = pool[idx % pool.length];
+        idx++;
+        rowEl.appendChild(createCardElement(card, { mini: false }));
+      }
+      lobbyBgPatternEl.appendChild(rowEl);
+    }
+  }
+
+  renderLobbyBackground();
 
   // Start on Main Lobby screen (or auto-open shared room link)
   showLobbyScreen();
