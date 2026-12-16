@@ -41,15 +41,24 @@
     roomListener = null;
   }
 
+  const ROOM_TTL_MS = 60 * 60 * 1000; // 1시간 미활동 시 방 폐쇄
+
+  function isRoomExpired(data) {
+    const ts = data.lastActiveAt || data.createdAt || 0;
+    return ts > 0 && Date.now() - ts > ROOM_TTL_MS;
+  }
+
   async function createRoom(roomCode, nickname, onUpdate) {
     if (!db) throw new Error('Firebase Realtime Database가 초기화되지 않았습니다.');
     detachRoom();
     const clientId = getClientId();
     roomRef = db.ref(`rooms/${roomCode}`);
+    const now = Date.now();
     await roomRef.set({
       hostId: clientId,
       status: 'waiting',
-      createdAt: Date.now(),
+      createdAt: now,
+      lastActiveAt: now,
       players: [{ id: clientId, name: '1P', nickname: nickname || '' }],
     });
     roomListener = (snap) => {
@@ -77,6 +86,11 @@
       throw new Error('존재하지 않는 방 번호입니다.');
     }
 
+    if (isRoomExpired(data)) {
+      await targetRef.remove();
+      throw new Error('시간이 지나 폐쇄된 방입니다.');
+    }
+
     const players = Array.isArray(data.players) ? data.players.slice() : [];
     let myIndex = players.findIndex((p) => p && p.id === clientId);
 
@@ -90,8 +104,10 @@
       myIndex = players.length;
       players.push({ id: clientId, name: `${myIndex + 1}P`, nickname: nickname || '' });
       await targetRef.child('players').set(players);
+      await targetRef.child('lastActiveAt').set(Date.now());
     } else if (nickname !== undefined) {
       await targetRef.child(`players/${myIndex}/nickname`).set(nickname || '');
+      await targetRef.child('lastActiveAt').set(Date.now());
     }
 
     roomRef = targetRef;
@@ -136,13 +152,17 @@
     if (!db) return;
     await db.ref(`rooms/${roomCode}`).update({
       status: 'playing',
+      lastActiveAt: Date.now(),
       game: initialGameState,
     });
   }
 
   async function syncGameState(roomCode, gameState) {
     if (!db) return;
-    await db.ref(`rooms/${roomCode}/game`).set(gameState);
+    await db.ref(`rooms/${roomCode}`).update({
+      lastActiveAt: Date.now(),
+      game: gameState,
+    });
   }
 
   root.RummiOnline = {

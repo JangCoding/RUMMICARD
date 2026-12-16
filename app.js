@@ -380,6 +380,16 @@
     }
   }
 
+  function updateWinModalReplayBtn() {
+    if (state.isOnline && !isRoomHost) {
+      playAgainBtn.disabled = true;
+      playAgainBtn.textContent = '방장 대기 중...';
+    } else {
+      playAgainBtn.disabled = false;
+      playAgainBtn.textContent = 'REPLAY';
+    }
+  }
+
   function handleEndTurn() {
     if (state.gameOver) return;
     const player = getCurrentPlayer();
@@ -418,6 +428,7 @@
           ? `${pLabel} 로열 스트레이트 플러시 승리! (총 ${state.turnCount}턴)`
           : `${pLabel} 승리! (총 ${state.turnCount}턴)`;
       winTitleEl.textContent = winTitle;
+      updateWinModalReplayBtn();
       winModal.classList.remove('hidden');
       if (state.isOnline) {
         pushOnlineGameState(winTitle, 'success', {
@@ -970,7 +981,37 @@
     if (e.target === rulesModal) rulesModal.classList.add('hidden');
   });
 
-  playAgainBtn.addEventListener('click', () => startNewGame(state.playerCount));
+  playAgainBtn.addEventListener('click', async () => {
+    if (state.isOnline) {
+      if (!isRoomHost || !window.RummiOnline) return;
+      const playerCount = state.players.length;
+      const deck = R.shuffleDeck(R.createDeck());
+      const startCards = playerCount === 4 ? 7 : 10;
+      const players = state.players.map((p, i) => {
+        const hand = deck.splice(0, startCards);
+        sortCardsList(hand);
+        return {
+          id: i + 1,
+          name: `${i + 1}P`,
+          nickname: p.nickname || '',
+          hand,
+          registered: false,
+        };
+      });
+      await window.RummiOnline.startOnlineGame(state.onlineRoomCode, {
+        deck,
+        board: [],
+        players,
+        currentPlayerIndex: 0,
+        turnCount: 1,
+        lastMessage: `${playerCount}인 재시작 (${startCards}장)`,
+        lastMessageType: 'info',
+        winInfo: null,
+      });
+    } else {
+      startNewGame(state.playerCount);
+    }
+  });
 
   // Touch Drag & Drop engine (mobile / DevTools mobile emulation)
   let touchDrag = null;
@@ -1176,6 +1217,7 @@
       if (g.winInfo) {
         state.gameOver = true;
         winTitleEl.textContent = g.winInfo.title || `${g.winInfo.winnerName} 승리!`;
+        updateWinModalReplayBtn();
         winModal.classList.remove('hidden');
       } else {
         state.gameOver = false;
