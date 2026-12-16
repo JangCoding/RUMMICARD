@@ -103,6 +103,21 @@
     return { clientId, myIndex };
   }
 
+  async function addTestPlayer(roomCode) {
+    if (!db) return;
+    const targetRef = db.ref(`rooms/${roomCode}/players`);
+    const snap = await targetRef.once('value');
+    const players = Array.isArray(snap.val()) ? snap.val().slice() : [];
+    if (players.length >= 4) return;
+    const idx = players.length;
+    players.push({
+      id: 'test_' + Math.random().toString(36).slice(2, 8),
+      name: `${idx + 1}P`,
+      nickname: '',
+    });
+    await targetRef.set(players);
+  }
+
   async function kickPlayer(roomCode, playerIndex) {
     if (!db) return;
     const targetRef = db.ref(`rooms/${roomCode}/players`);
@@ -136,6 +151,7 @@
     createRoom,
     updateHostNickname,
     joinRoom,
+    addTestPlayer,
     kickPlayer,
     startOnlineGame,
     syncGameState,

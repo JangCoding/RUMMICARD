@@ -1329,10 +1329,14 @@
   closeCreateRoomBtn.addEventListener('click', () => createRoomModal.classList.add('hidden'));
   cancelJoinBtn.addEventListener('click', () => joinRoomModal.classList.add('hidden'));
 
-  simJoinBtn.addEventListener('click', () => {
+  simJoinBtn.addEventListener('click', async () => {
     if (roomPlayers.length >= 4) return;
-    roomPlayers.push({ name: `${roomPlayers.length + 1}P`, nickname: '' });
-    renderRoomSlots();
+    if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode) {
+      await window.RummiOnline.addTestPlayer(currentRoomCode);
+    } else {
+      roomPlayers.push({ name: `${roomPlayers.length + 1}P`, nickname: '' });
+      renderRoomSlots();
+    }
   });
 
   shareRoomBtn.addEventListener('click', async () => {
