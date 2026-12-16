@@ -370,9 +370,9 @@
       case 'four_card':
         return `${rankStr} 4 Card`;
       case 'short_straight':
-        return 'Short Straight';
+        return 'S-Straight';
       case 'long_straight':
-        return 'Long Straight';
+        return 'L-Straight';
       case 'full_house':
         return 'Full House';
       default:

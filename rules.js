@@ -15,8 +15,8 @@
     two_card: '2 Card',
     three_card: '3 Card',
     four_card: '4 Card',
-    short_straight: 'Short Straight',
-    long_straight: 'Long Straight',
+    short_straight: 'S-Straight',
+    long_straight: 'L-Straight',
     full_house: 'Full House',
   };
 
