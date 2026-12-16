@@ -96,6 +96,20 @@
     return { clientId, myIndex };
   }
 
+  async function kickPlayer(roomCode, playerIndex) {
+    if (!db) return;
+    const targetRef = db.ref(`rooms/${roomCode}/players`);
+    const snap = await targetRef.once('value');
+    const players = Array.isArray(snap.val()) ? snap.val().slice() : [];
+    if (playerIndex <= 0 || playerIndex >= players.length) return;
+    players.splice(playerIndex, 1);
+    const relabeled = players.map((p, idx) => ({
+      ...p,
+      name: `${idx + 1}P`,
+    }));
+    await targetRef.set(relabeled);
+  }
+
   async function startOnlineGame(roomCode, initialGameState) {
     if (!db) return;
     await db.ref(`rooms/${roomCode}`).update({
@@ -114,6 +128,7 @@
     getClientId,
     createRoom,
     joinRoom,
+    kickPlayer,
     startOnlineGame,
     syncGameState,
     detachRoom,

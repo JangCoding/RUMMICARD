@@ -1423,6 +1423,14 @@ body.dos-mode .reason-popup {
   background: #dcfce7;
   border: 2px solid #16a34a;
   color: #14532d;
+  cursor: pointer;
+  user-select: none;
+}
+
+.room-slot.kick-armed {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
 }
 
 .room-join-desc {

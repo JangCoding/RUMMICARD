@@ -1077,10 +1077,11 @@
   let currentRoomCode = '';
   let roomPlayers = ['1P'];
   let isRoomHost = true;
+  let pendingKickIndex = null;
 
   function pushOnlineGameState(lastMessage, lastMessageType = 'info', winInfo = null) {
-    if (!state.isOnline || !root.RummiOnline) return;
-    root.RummiOnline.syncGameState(state.onlineRoomCode, {
+    if (!state.isOnline || !window.RummiOnline) return;
+    window.RummiOnline.syncGameState(state.onlineRoomCode, {
       deck: state.deck,
       board: state.board,
       players: state.players,
@@ -1094,8 +1095,21 @@
 
   function handleOnlineRoomUpdate(roomData, clientId) {
     const players = Array.isArray(roomData.players) ? roomData.players : [];
+    const amIInRoom = players.some((p) => p && p.id === clientId);
+    if (!amIInRoom) {
+      if (window.RummiOnline) window.RummiOnline.detachRoom();
+      createRoomModal.classList.add('hidden');
+      showLobbyScreen();
+      joinRoomFeedbackEl.textContent = '방에서 퇴장되었습니다.';
+      joinRoomFeedbackEl.className = 'room-feedback error';
+      return;
+    }
+
     isRoomHost = roomData.hostId === clientId;
     roomPlayers = players.map((p) => p.name);
+    if (pendingKickIndex !== null && pendingKickIndex >= roomPlayers.length) {
+      pendingKickIndex = null;
+    }
 
     if (roomData.status === 'waiting') {
       renderRoomSlots();
@@ -1159,7 +1173,7 @@
   }
 
   function showLobbyScreen() {
-    if (root.RummiOnline) root.RummiOnline.detachRoom();
+    if (window.RummiOnline) window.RummiOnline.detachRoom();
     state.isOnline = false;
     gameScreenEl.classList.add('hidden');
     lobbyScreenEl.classList.remove('hidden');
@@ -1175,10 +1189,31 @@
 
   function renderRoomSlots() {
     roomPlayerSlotsEl.innerHTML = '';
-    roomPlayers.forEach((label) => {
+    roomPlayers.forEach((label, idx) => {
       const slot = document.createElement('div');
       slot.className = 'room-slot';
+      if (isRoomHost && idx > 0 && pendingKickIndex === idx) {
+        slot.classList.add('kick-armed');
+      }
       slot.textContent = label;
+      if (isRoomHost && idx > 0) {
+        slot.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (pendingKickIndex === idx) {
+            pendingKickIndex = null;
+            if (window.RummiOnline && window.RummiOnline.isAvailable()) {
+              await window.RummiOnline.kickPlayer(currentRoomCode, idx);
+            } else {
+              roomPlayers.splice(idx, 1);
+              roomPlayers = roomPlayers.map((_, i) => `${i + 1}P`);
+              renderRoomSlots();
+            }
+          } else {
+            pendingKickIndex = idx;
+            renderRoomSlots();
+          }
+        });
+      }
       roomPlayerSlotsEl.appendChild(slot);
     });
     startOnlineGameBtn.disabled = !isRoomHost || roomPlayers.length < 2;
@@ -1191,17 +1226,18 @@
     currentRoomCode = generateRoomCode();
     roomPlayers = ['1P'];
     isRoomHost = true;
+    pendingKickIndex = null;
     roomCodeDisplayEl.textContent = currentRoomCode;
     shareFeedbackEl.textContent = '';
     shareFeedbackEl.className = 'room-feedback';
     renderRoomSlots();
     createRoomModal.classList.remove('hidden');
 
-    if (root.RummiOnline && root.RummiOnline.isAvailable()) {
+    if (window.RummiOnline && window.RummiOnline.isAvailable()) {
       try {
-        await root.RummiOnline.createRoom(currentRoomCode, handleOnlineRoomUpdate);
+        await window.RummiOnline.createRoom(currentRoomCode, handleOnlineRoomUpdate);
       } catch (err) {
-        shareFeedbackEl.textContent = err.message || '방 생성 오류 (Firebase DB 확인)';
+        shareFeedbackEl.textContent = err.message || '방 생성 오류';
         shareFeedbackEl.className = 'room-feedback error';
       }
     }
@@ -1282,7 +1318,7 @@
 
   startOnlineGameBtn.addEventListener('click', async () => {
     if (!isRoomHost || roomPlayers.length < 2) return;
-    if (root.RummiOnline && root.RummiOnline.isAvailable()) {
+    if (window.RummiOnline && window.RummiOnline.isAvailable()) {
       const playerCount = roomPlayers.length;
       const deck = R.shuffleDeck(R.createDeck());
       const startCards = playerCount === 4 ? 7 : 10;
@@ -1292,7 +1328,7 @@
         sortCardsList(hand);
         players.push({ id: i + 1, name: `${i + 1}P`, hand, registered: false });
       }
-      await root.RummiOnline.startOnlineGame(currentRoomCode, {
+      await window.RummiOnline.startOnlineGame(currentRoomCode, {
         deck,
         board: [],
         players,
@@ -1319,11 +1355,11 @@
       return;
     }
     currentRoomCode = code;
-    if (root.RummiOnline && root.RummiOnline.isAvailable()) {
+    if (window.RummiOnline && window.RummiOnline.isAvailable()) {
       joinRoomFeedbackEl.textContent = `방 [${code}] 연결 중...`;
       joinRoomFeedbackEl.className = 'room-feedback';
       try {
-        await root.RummiOnline.joinRoom(code, handleOnlineRoomUpdate);
+        await window.RummiOnline.joinRoom(code, handleOnlineRoomUpdate);
         joinRoomModal.classList.add('hidden');
         roomCodeDisplayEl.textContent = code;
         shareFeedbackEl.textContent = '';
@@ -1346,6 +1382,13 @@
   goLobbyBtn.addEventListener('click', () => {
     menuPanel.classList.add('hidden');
     showLobbyScreen();
+  });
+
+  createRoomModal.addEventListener('click', () => {
+    if (pendingKickIndex !== null) {
+      pendingKickIndex = null;
+      renderRoomSlots();
+    }
   });
 
   // Start on Main Lobby screen (or auto-open shared room link)
