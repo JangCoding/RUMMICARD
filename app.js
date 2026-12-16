@@ -39,6 +39,7 @@
   const createRoomModal = document.getElementById('createRoomModal');
   const closeCreateRoomBtn = document.getElementById('closeCreateRoomBtn');
   const roomCodeDisplayEl = document.getElementById('roomCodeDisplay');
+  const copyCodeBtn = document.getElementById('copyCodeBtn');
   const hostNicknameInput = document.getElementById('hostNicknameInput');
   const shareRoomBtn = document.getElementById('shareRoomBtn');
   const simJoinBtn = document.getElementById('simJoinBtn');
@@ -875,7 +876,7 @@
     if (state.isOnline && !isMyTurn() && !state.gameOver) {
       const active = getCurrentPlayer();
       const nick = active && active.nickname ? `[${active.nickname}]` : '';
-      turnWaitBadgeEl.textContent = `${active ? active.name : ''}${nick} 플레이 중`;
+      turnWaitBadgeEl.textContent = `${active ? active.name : ''}${nick}\n플레이 중 . .`;
       turnWaitBadgeEl.classList.remove('hidden');
     } else {
       turnWaitBadgeEl.classList.add('hidden');
@@ -1379,6 +1380,18 @@
     } else {
       roomPlayers.push({ name: `${roomPlayers.length + 1}P`, nickname: '' });
       renderRoomSlots();
+    }
+  });
+
+  copyCodeBtn.addEventListener('click', async () => {
+    if (!currentRoomCode) return;
+    try {
+      await navigator.clipboard.writeText(currentRoomCode);
+      shareFeedbackEl.textContent = '방 번호가 복사되었습니다!';
+      shareFeedbackEl.className = 'room-feedback';
+    } catch {
+      shareFeedbackEl.textContent = `방 번호: ${currentRoomCode}`;
+      shareFeedbackEl.className = 'room-feedback';
     }
   });
 

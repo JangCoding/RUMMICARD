@@ -347,18 +347,20 @@ body {
   left: 50%;
   top: 52%;
   transform: translate(-50%, -50%);
-  background: rgba(255, 252, 246, 0.78);
+  background: rgba(255, 252, 246, 0.82);
   color: #3d352e;
   border: 1px solid rgba(120, 107, 93, 0.35);
-  border-radius: 999px;
-  padding: 8px 18px;
+  border-radius: 14px;
+  padding: 10px 20px;
   font-size: 0.9rem;
   font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  white-space: pre-line;
   pointer-events: none;
   z-index: 40;
   backdrop-filter: blur(2px);
   box-shadow: 0 4px 14px rgba(61, 53, 46, 0.12);
-  white-space: nowrap;
 }
 
 body.dos-mode .turn-wait-badge {
@@ -616,14 +618,17 @@ body.dos-mode .turn-wait-badge {
 }
 
 .hand-cards {
-  display: grid;
-  grid-template-columns: repeat(7, 56px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
+  max-width: 448px;
+  margin: 0 auto;
   min-height: 80px;
 }
 
 .hand-cards .card {
-  width: 100%;
+  width: 56px;
 }
 
 .privacy-cover {
@@ -1192,18 +1197,20 @@ button,
   }
 
   .hand-cards {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    max-width: 100%;
     gap: 5px;
     min-height: 66px;
   }
 
   .hand-cards .card {
-    width: 100%;
+    flex: 0 0 calc((100% - 30px) / 7);
+    width: calc((100% - 30px) / 7);
     height: 64px;
   }
 
   body.dos-mode .hand-cards .card {
-    width: 100%;
+    flex: 0 0 calc((100% - 30px) / 7);
+    width: calc((100% - 30px) / 7);
     height: 52px;
   }
 
@@ -1238,7 +1245,8 @@ button,
 
   body.compact-cards .hand-cards .card,
   body.dos-mode.compact-cards .hand-cards .card {
-    width: 100%;
+    flex: 0 0 calc((100% - 30px) / 7);
+    width: calc((100% - 30px) / 7);
     min-width: 0;
     height: 30px;
     padding: 2px 3px;
@@ -1438,6 +1446,13 @@ body.dos-mode .reason-popup {
   font-size: 0.78rem;
   color: #786b5d;
   font-weight: 600;
+}
+
+.room-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 
 .room-code-value {
