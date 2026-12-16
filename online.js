@@ -1,0 +1,121 @@
+(function (root) {
+  'use strict';
+
+  const firebaseConfig = {
+    apiKey: 'AIzaSyDQlH9GI8MqOVGaPR2_Ew7Uqo5jno1rBNI',
+    authDomain: 'rummicard.firebaseapp.com',
+    databaseURL: 'https://rummicard-default-rtdb.firebaseio.com',
+    projectId: 'rummicard',
+    storageBucket: 'rummicard.firebasestorage.app',
+    messagingSenderId: '477837929497',
+    appId: '1:477837929497:web:20152903ff0b796f1c4e88',
+  };
+
+  let db = null;
+  if (typeof firebase !== 'undefined') {
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    if (typeof firebase.database === 'function') {
+      db = firebase.database();
+    }
+  }
+
+  function getClientId() {
+    let id = sessionStorage.getItem('rummicard_client_id');
+    if (!id) {
+      id = 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      sessionStorage.setItem('rummicard_client_id', id);
+    }
+    return id;
+  }
+
+  let roomRef = null;
+  let roomListener = null;
+
+  function detachRoom() {
+    if (roomRef && roomListener) {
+      roomRef.off('value', roomListener);
+    }
+    roomRef = null;
+    roomListener = null;
+  }
+
+  async function createRoom(roomCode, onUpdate) {
+    if (!db) throw new Error('Firebase Realtime Database가 초기화되지 않았습니다.');
+    detachRoom();
+    const clientId = getClientId();
+    roomRef = db.ref(`rooms/${roomCode}`);
+    await roomRef.set({
+      hostId: clientId,
+      status: 'waiting',
+      createdAt: Date.now(),
+      players: [{ id: clientId, name: '1P' }],
+    });
+    roomListener = (snap) => {
+      const data = snap.val();
+      if (data) onUpdate(data, clientId);
+    };
+    roomRef.on('value', roomListener);
+    return clientId;
+  }
+
+  async function joinRoom(roomCode, onUpdate) {
+    if (!db) throw new Error('Firebase Realtime Database가 초기화되지 않았습니다.');
+    detachRoom();
+    const clientId = getClientId();
+    const targetRef = db.ref(`rooms/${roomCode}`);
+    const snap = await targetRef.once('value');
+    const data = snap.val();
+
+    if (!data) {
+      throw new Error('존재하지 않는 방 번호입니다.');
+    }
+
+    const players = Array.isArray(data.players) ? data.players.slice() : [];
+    let myIndex = players.findIndex((p) => p && p.id === clientId);
+
+    if (myIndex === -1) {
+      if (data.status !== 'waiting') {
+        throw new Error('이미 게임이 시작된 방입니다.');
+      }
+      if (players.length >= 4) {
+        throw new Error('방 정원(4명)이 가득 찼습니다.');
+      }
+      myIndex = players.length;
+      players.push({ id: clientId, name: `${myIndex + 1}P` });
+      await targetRef.child('players').set(players);
+    }
+
+    roomRef = targetRef;
+    roomListener = (s) => {
+      const val = s.val();
+      if (val) onUpdate(val, clientId);
+    };
+    roomRef.on('value', roomListener);
+    return { clientId, myIndex };
+  }
+
+  async function startOnlineGame(roomCode, initialGameState) {
+    if (!db) return;
+    await db.ref(`rooms/${roomCode}`).update({
+      status: 'playing',
+      game: initialGameState,
+    });
+  }
+
+  async function syncGameState(roomCode, gameState) {
+    if (!db) return;
+    await db.ref(`rooms/${roomCode}/game`).set(gameState);
+  }
+
+  root.RummiOnline = {
+    isAvailable: () => Boolean(db),
+    getClientId,
+    createRoom,
+    joinRoom,
+    startOnlineGame,
+    syncGameState,
+    detachRoom,
+  };
+})(window);

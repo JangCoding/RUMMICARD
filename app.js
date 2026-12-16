@@ -18,6 +18,9 @@
     handSortRankDir: 'asc',
     handSortSuitDir: 'asc',
     gameOver: false,
+    isOnline: false,
+    myPlayerIndex: 0,
+    onlineRoomCode: '',
   };
 
   // DOM Elements
@@ -95,7 +98,10 @@
     infoBtn.classList.toggle('has-alert', type === 'error');
   }
 
-  function startNewGame(playerCount) {
+  function startNewGame(playerCount, { online = false, roomCode = '', myIndex = 0 } = {}) {
+    state.isOnline = online;
+    state.onlineRoomCode = roomCode;
+    state.myPlayerIndex = myIndex;
     state.playerCount = playerCount;
     const deck = R.shuffleDeck(R.createDeck());
     const startCards = playerCount === 4 ? 7 : 10;
@@ -125,8 +131,19 @@
     render();
   }
 
+  function isMyTurn() {
+    return !state.isOnline || state.currentPlayerIndex === state.myPlayerIndex;
+  }
+
+  function getViewingPlayer() {
+    return state.isOnline
+      ? state.players[state.myPlayerIndex]
+      : state.players[state.currentPlayerIndex];
+  }
+
   function saveTurnSnapshot() {
-    const player = getCurrentPlayer();
+    const player = getViewingPlayer();
+    if (!player) return;
     state.turnHistory = [];
     state.turnSnapshot = {
       board: cloneBoard(state.board),
@@ -155,7 +172,7 @@
   }
 
   function toggleSelect(source, cardId, groupIndex = null) {
-    if (state.gameOver) return;
+    if (state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
 
     if (source === 'board' && !player.registered) {
@@ -328,6 +345,9 @@
 
     const msg = prefixReason ? `${prefixReason} (${player.name} Pass)` : `${player.name} Pass`;
     advanceTurn(msg, prefixReason ? 'error' : 'info');
+    if (state.isOnline) {
+      pushOnlineGameState(msg, prefixReason ? 'error' : 'info', null);
+    }
   }
 
   function formatGroupShort(group) {
@@ -388,12 +408,20 @@
     if (result.winType) {
       state.gameOver = true;
       render();
-      if (result.winType === 'royal_straight_flush') {
-        winTitleEl.textContent = `${player.name} 로열 스트레이트 플러시 승리! (총 ${state.turnCount}턴)`;
-      } else {
-        winTitleEl.textContent = `${player.name} 승리! (총 ${state.turnCount}턴)`;
-      }
+      const winTitle =
+        result.winType === 'royal_straight_flush'
+          ? `${player.name} 로열 스트레이트 플러시 승리! (총 ${state.turnCount}턴)`
+          : `${player.name} 승리! (총 ${state.turnCount}턴)`;
+      winTitleEl.textContent = winTitle;
       winModal.classList.remove('hidden');
+      if (state.isOnline) {
+        pushOnlineGameState(winTitle, 'success', {
+          winnerName: player.name,
+          winType: result.winType,
+          turnCount: state.turnCount,
+          title: winTitle,
+        });
+      }
       return;
     }
 
@@ -404,6 +432,9 @@
     const actionLabel = wasRegistered ? 'Play' : '등록';
     const msg = summary ? `${player.name} ${actionLabel} (${summary})` : `${player.name} ${actionLabel}`;
     advanceTurn(msg);
+    if (state.isOnline) {
+      pushOnlineGameState(msg, 'success', null);
+    }
   }
 
   function openInfoPopover() {
@@ -559,7 +590,7 @@
     if (!mini && source) {
       el.addEventListener('click', () => toggleSelect(source, card.id, groupIndex));
 
-      if (!state.gameOver) {
+      if (!state.gameOver && isMyTurn()) {
         el.draggable = true;
         el.addEventListener('dragstart', (e) => {
           const player = getCurrentPlayer();
@@ -734,7 +765,7 @@
 
       // Tap group header to add selected cards (handy on mobile where drag-drop isn't native)
       header.addEventListener('click', () => {
-        if (state.selected.length > 0 && !state.gameOver) {
+        if (state.selected.length > 0 && !state.gameOver && isMyTurn()) {
           moveIdsToGroup(
             state.selected.map((s) => s.cardId),
             gIdx
@@ -780,21 +811,23 @@
 
   function renderActionBar() {
     const count = state.selected.length;
-    playGroupBtn.disabled = count === 0 || state.gameOver;
-    returnToHandBtn.disabled = state.turnHistory.length === 0 || state.gameOver;
+    const myTurn = isMyTurn();
+    playGroupBtn.disabled = count === 0 || state.gameOver || !myTurn;
+    returnToHandBtn.disabled = state.turnHistory.length === 0 || state.gameOver || !myTurn;
 
     const player = getCurrentPlayer();
     const hasRedGroup = state.board.some((g) => getGroupBoardStatus(g, player).isRed);
 
     endTurnBtn.textContent = 'PASS';
     endTurnBtn.className = 'btn btn-success';
-    endTurnBtn.disabled = state.gameOver || hasRedGroup;
-    resetTurnBtn.disabled = state.gameOver;
+    endTurnBtn.disabled = state.gameOver || hasRedGroup || !myTurn;
+    resetTurnBtn.disabled = state.gameOver || !myTurn;
   }
 
   function renderHand() {
-    const player = getCurrentPlayer();
-    handOwnerTitleEl.textContent = player.name;
+    const player = getViewingPlayer();
+    if (!player) return;
+    handOwnerTitleEl.textContent = state.isOnline && !isMyTurn() ? `${player.name} (대기)` : player.name;
     if (player.registered) {
       handRegBadgeEl.className = 'badge hidden';
       handRegBadgeEl.textContent = '';
@@ -1043,6 +1076,78 @@
   let lobbyMode = 'local';
   let currentRoomCode = '';
   let roomPlayers = ['1P'];
+  let isRoomHost = true;
+
+  function pushOnlineGameState(lastMessage, lastMessageType = 'info', winInfo = null) {
+    if (!state.isOnline || !root.RummiOnline) return;
+    root.RummiOnline.syncGameState(state.onlineRoomCode, {
+      deck: state.deck,
+      board: state.board,
+      players: state.players,
+      currentPlayerIndex: state.currentPlayerIndex,
+      turnCount: state.turnCount,
+      lastMessage,
+      lastMessageType,
+      winInfo,
+    });
+  }
+
+  function handleOnlineRoomUpdate(roomData, clientId) {
+    const players = Array.isArray(roomData.players) ? roomData.players : [];
+    isRoomHost = roomData.hostId === clientId;
+    roomPlayers = players.map((p) => p.name);
+
+    if (roomData.status === 'waiting') {
+      renderRoomSlots();
+      return;
+    }
+
+    if (roomData.status === 'playing' && roomData.game) {
+      createRoomModal.classList.add('hidden');
+      joinRoomModal.classList.add('hidden');
+      lobbyScreenEl.classList.add('hidden');
+      gameScreenEl.classList.remove('hidden');
+
+      const g = roomData.game;
+      const myIdx = players.findIndex((p) => p && p.id === clientId);
+      state.isOnline = true;
+      state.onlineRoomCode = currentRoomCode;
+      state.myPlayerIndex = myIdx >= 0 ? myIdx : 0;
+      state.playerCount = players.length;
+      state.deck = Array.isArray(g.deck) ? g.deck : [];
+      state.board = Array.isArray(g.board)
+        ? g.board.map((grp) => (Array.isArray(grp) ? grp : []))
+        : [];
+      state.players = (Array.isArray(g.players) ? g.players : []).map((p) => ({
+        ...p,
+        hand: Array.isArray(p.hand) ? p.hand : [],
+      }));
+      state.currentPlayerIndex = g.currentPlayerIndex || 0;
+      state.turnCount = g.turnCount || 1;
+      state.selected = [];
+
+      const myPlayer = state.players[state.myPlayerIndex];
+      if (myPlayer) {
+        sortCardsList(myPlayer.hand);
+      }
+
+      if (g.winInfo) {
+        state.gameOver = true;
+        winTitleEl.textContent = g.winInfo.title || `${g.winInfo.winnerName} 승리!`;
+        winModal.classList.remove('hidden');
+      } else {
+        state.gameOver = false;
+        winModal.classList.add('hidden');
+      }
+
+      saveTurnSnapshot();
+      if (g.lastMessage) {
+        showBanner(g.lastMessage, g.lastMessageType || 'info');
+        openInfoPopover();
+      }
+      render();
+    }
+  }
 
   function generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1054,6 +1159,8 @@
   }
 
   function showLobbyScreen() {
+    if (root.RummiOnline) root.RummiOnline.detachRoom();
+    state.isOnline = false;
     gameScreenEl.classList.add('hidden');
     lobbyScreenEl.classList.remove('hidden');
     lobbyMainStepEl.classList.remove('hidden');
@@ -1074,18 +1181,30 @@
       slot.textContent = label;
       roomPlayerSlotsEl.appendChild(slot);
     });
-    startOnlineGameBtn.disabled = roomPlayers.length < 2;
+    startOnlineGameBtn.disabled = !isRoomHost || roomPlayers.length < 2;
+    startOnlineGameBtn.textContent = isRoomHost ? 'START GAME' : '방장 대기 중...';
+    simJoinBtn.classList.toggle('hidden', !isRoomHost);
     simJoinBtn.disabled = roomPlayers.length >= 4;
   }
 
-  function openCreateRoomModal() {
+  async function openCreateRoomModal() {
     currentRoomCode = generateRoomCode();
     roomPlayers = ['1P'];
+    isRoomHost = true;
     roomCodeDisplayEl.textContent = currentRoomCode;
     shareFeedbackEl.textContent = '';
     shareFeedbackEl.className = 'room-feedback';
     renderRoomSlots();
     createRoomModal.classList.remove('hidden');
+
+    if (root.RummiOnline && root.RummiOnline.isAvailable()) {
+      try {
+        await root.RummiOnline.createRoom(currentRoomCode, handleOnlineRoomUpdate);
+      } catch (err) {
+        shareFeedbackEl.textContent = err.message || '방 생성 오류 (Firebase DB 확인)';
+        shareFeedbackEl.className = 'room-feedback error';
+      }
+    }
   }
 
   modeLocalBtn.addEventListener('click', () => {
@@ -1161,34 +1280,67 @@
     }
   });
 
-  startOnlineGameBtn.addEventListener('click', () => {
-    if (roomPlayers.length < 2) return;
-    createRoomModal.classList.add('hidden');
-    showGameScreen(roomPlayers.length);
+  startOnlineGameBtn.addEventListener('click', async () => {
+    if (!isRoomHost || roomPlayers.length < 2) return;
+    if (root.RummiOnline && root.RummiOnline.isAvailable()) {
+      const playerCount = roomPlayers.length;
+      const deck = R.shuffleDeck(R.createDeck());
+      const startCards = playerCount === 4 ? 7 : 10;
+      const players = [];
+      for (let i = 0; i < playerCount; i++) {
+        const hand = deck.splice(0, startCards);
+        sortCardsList(hand);
+        players.push({ id: i + 1, name: `${i + 1}P`, hand, registered: false });
+      }
+      await root.RummiOnline.startOnlineGame(currentRoomCode, {
+        deck,
+        board: [],
+        players,
+        currentPlayerIndex: 0,
+        turnCount: 1,
+        lastMessage: `${playerCount}인 시작 (${startCards}장)`,
+        lastMessageType: 'info',
+        winInfo: null,
+      });
+    } else {
+      createRoomModal.classList.add('hidden');
+      showGameScreen(roomPlayers.length);
+    }
   });
 
   joinRoomInput.addEventListener('input', () => {
     joinRoomInput.value = joinRoomInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   });
 
-  confirmJoinBtn.addEventListener('click', () => {
-    const code = joinRoomInput.value.trim().toUpperCase();
+  async function attemptJoinRoom(code) {
     if (!/^[A-Z0-9]{5}$/.test(code)) {
       joinRoomFeedbackEl.textContent = '5자리 숫자/영문 방 번호를 정확히 입력하세요.';
       joinRoomFeedbackEl.className = 'room-feedback error';
       return;
     }
-    if (currentRoomCode && code === currentRoomCode) {
-      if (roomPlayers.length < 4) {
-        roomPlayers.push(`${roomPlayers.length + 1}P`);
-        renderRoomSlots();
+    currentRoomCode = code;
+    if (root.RummiOnline && root.RummiOnline.isAvailable()) {
+      joinRoomFeedbackEl.textContent = `방 [${code}] 연결 중...`;
+      joinRoomFeedbackEl.className = 'room-feedback';
+      try {
+        await root.RummiOnline.joinRoom(code, handleOnlineRoomUpdate);
+        joinRoomModal.classList.add('hidden');
+        roomCodeDisplayEl.textContent = code;
+        shareFeedbackEl.textContent = '';
+        createRoomModal.classList.remove('hidden');
+      } catch (err) {
+        joinRoomFeedbackEl.textContent = err.message || '방 입장 실패';
+        joinRoomFeedbackEl.className = 'room-feedback error';
       }
-      joinRoomModal.classList.add('hidden');
-      createRoomModal.classList.remove('hidden');
       return;
     }
     joinRoomFeedbackEl.textContent = `방 [${code}] 연결 중...`;
     joinRoomFeedbackEl.className = 'room-feedback';
+  }
+
+  confirmJoinBtn.addEventListener('click', () => {
+    const code = joinRoomInput.value.trim().toUpperCase();
+    attemptJoinRoom(code);
   });
 
   goLobbyBtn.addEventListener('click', () => {
@@ -1207,8 +1359,7 @@
       modeLocalBtn.classList.remove('active');
       joinRoomInput.value = cleanCode;
       joinRoomModal.classList.remove('hidden');
-      joinRoomFeedbackEl.textContent = `방 [${cleanCode}] 연결 중...`;
-      joinRoomFeedbackEl.className = 'room-feedback';
+      attemptJoinRoom(cleanCode);
     }
   }
 })();
