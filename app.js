@@ -1139,8 +1139,8 @@
   });
 
   shareRoomBtn.addEventListener('click', async () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
     const shareText = `RummiCard 방에 참여하세요! 방 번호: ${currentRoomCode}`;
-    const shareUrl = window.location.href;
     if (navigator.share) {
       try {
         await navigator.share({ title: 'RummiCard', text: shareText, url: shareUrl });
@@ -1153,10 +1153,10 @@
     }
     try {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
-      shareFeedbackEl.textContent = '방 번호가 클립보드에 복사되었습니다!';
+      shareFeedbackEl.textContent = '방 링크가 클립보드에 복사되었습니다!';
       shareFeedbackEl.className = 'room-feedback';
     } catch {
-      shareFeedbackEl.textContent = `방 번호: ${currentRoomCode}`;
+      shareFeedbackEl.textContent = shareUrl;
       shareFeedbackEl.className = 'room-feedback';
     }
   });
@@ -1196,6 +1196,19 @@
     showLobbyScreen();
   });
 
-  // Start on Main Lobby screen
+  // Start on Main Lobby screen (or auto-open shared room link)
   showLobbyScreen();
+  const sharedRoomParam = new URLSearchParams(window.location.search).get('room');
+  if (sharedRoomParam) {
+    const cleanCode = sharedRoomParam.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+    if (/^[A-Z0-9]{5}$/.test(cleanCode)) {
+      lobbyMode = 'online';
+      modeOnlineBtn.classList.add('active');
+      modeLocalBtn.classList.remove('active');
+      joinRoomInput.value = cleanCode;
+      joinRoomModal.classList.remove('hidden');
+      joinRoomFeedbackEl.textContent = `방 [${cleanCode}] 연결 중...`;
+      joinRoomFeedbackEl.className = 'room-feedback';
+    }
+  }
 })();
