@@ -114,6 +114,14 @@
       <div id="shareFeedback" class="room-feedback"></div>
       <div class="room-players-wrap">
         <div class="room-players-label">PLAYERS</div>
+        <input
+          type="text"
+          id="hostNicknameInput"
+          class="room-nick-input"
+          maxlength="5"
+          placeholder="1P 닉네임 (최대 5자)"
+          autocomplete="off"
+        />
         <div id="roomPlayerSlots" class="room-player-slots"></div>
       </div>
       <button class="btn btn-success lobby-main-btn" id="startOnlineGameBtn" disabled>START GAME</button>
@@ -126,7 +134,15 @@
       <div class="modal-header">
         <h2>JOIN ROOM</h2>
       </div>
-      <p class="room-join-desc">코드 입력(5자리)</p>
+      <p class="room-join-desc">닉네임(최대 5자) 및 방 코드 입력</p>
+      <input
+        type="text"
+        id="joinNicknameInput"
+        class="room-nick-input"
+        maxlength="5"
+        placeholder="닉네임 (최대 5자)"
+        autocomplete="off"
+      />
       <input
         type="text"
         id="joinRoomInput"

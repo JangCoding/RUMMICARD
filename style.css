@@ -1489,3 +1489,21 @@ body.dos-mode .reason-popup {
   outline: none;
   border-color: #2563eb;
 }
+
+.room-nick-input {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: center;
+  border: 2px solid rgba(120, 107, 93, 0.3);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #3d352e;
+  margin-bottom: 8px;
+}
+
+.room-nick-input:focus {
+  outline: none;
+  border-color: #2563eb;
+}

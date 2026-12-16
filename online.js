@@ -41,7 +41,7 @@
     roomListener = null;
   }
 
-  async function createRoom(roomCode, onUpdate) {
+  async function createRoom(roomCode, nickname, onUpdate) {
     if (!db) throw new Error('Firebase Realtime Database가 초기화되지 않았습니다.');
     detachRoom();
     const clientId = getClientId();
@@ -50,7 +50,7 @@
       hostId: clientId,
       status: 'waiting',
       createdAt: Date.now(),
-      players: [{ id: clientId, name: '1P' }],
+      players: [{ id: clientId, name: '1P', nickname: nickname || '' }],
     });
     roomListener = (snap) => {
       const data = snap.val();
@@ -60,7 +60,12 @@
     return clientId;
   }
 
-  async function joinRoom(roomCode, onUpdate) {
+  async function updateHostNickname(roomCode, nickname) {
+    if (!db || !roomCode) return;
+    await db.ref(`rooms/${roomCode}/players/0/nickname`).set(nickname || '');
+  }
+
+  async function joinRoom(roomCode, nickname, onUpdate) {
     if (!db) throw new Error('Firebase Realtime Database가 초기화되지 않았습니다.');
     detachRoom();
     const clientId = getClientId();
@@ -83,8 +88,10 @@
         throw new Error('방 정원(4명)이 가득 찼습니다.');
       }
       myIndex = players.length;
-      players.push({ id: clientId, name: `${myIndex + 1}P` });
+      players.push({ id: clientId, name: `${myIndex + 1}P`, nickname: nickname || '' });
       await targetRef.child('players').set(players);
+    } else if (nickname !== undefined) {
+      await targetRef.child(`players/${myIndex}/nickname`).set(nickname || '');
     }
 
     roomRef = targetRef;
@@ -127,6 +134,7 @@
     isAvailable: () => Boolean(db),
     getClientId,
     createRoom,
+    updateHostNickname,
     joinRoom,
     kickPlayer,
     startOnlineGame,
