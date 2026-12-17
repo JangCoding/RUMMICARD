@@ -1475,14 +1475,12 @@ body.dos-mode .like-btn {
   border-color: #666666;
 }
 
-.bmc-img {
-  height: 38px;
-  width: auto;
-  display: block;
-  border-radius: 8px;
+.kofi-wrap {
+  display: inline-flex;
+  align-items: center;
 }
 
-body.dos-mode .bmc-img {
+body.dos-mode .kofi-wrap {
   filter: grayscale(100%) contrast(1.1);
 }
 
