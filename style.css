@@ -264,6 +264,21 @@ button,
   font-weight: 700;
 }
 
+.turn-timer-label {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-main);
+  background: var(--bg-bar);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-timer-label.urgent {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
 .board-groups {
   flex: 1;
   min-height: 110px;
@@ -1090,6 +1105,18 @@ body.dos-mode .badge {
   border: 1px solid #8e8e8e;
   color: #cccccc;
   padding: 1px 6px;
+}
+
+body.dos-mode .turn-timer-label {
+  background: #0c0c0c;
+  color: #cccccc;
+  border: 1px solid #666666;
+}
+
+body.dos-mode .turn-timer-label.urgent {
+  background: #cccccc;
+  color: #0c0c0c;
+  border-color: #ffffff;
 }
 
 body.dos-mode .badge-royal {

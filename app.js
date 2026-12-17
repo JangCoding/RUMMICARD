@@ -61,6 +61,7 @@
 
   const playersBarEl = document.getElementById('playersBar');
   const deckCountLabelEl = document.getElementById('deckCountLabel');
+  const turnTimerLabelEl = document.getElementById('turnTimerLabel');
   const toastBannerEl = document.getElementById('toastBanner');
   const boardGroupsEl = document.getElementById('boardGroups');
   const turnWaitBadgeEl = document.getElementById('turnWaitBadge');
@@ -90,8 +91,45 @@
   const cloneCards = (cards) => cards.map((c) => ({ ...c }));
   const cloneBoard = (board) => board.map((g) => cloneCards(g));
 
+  const TURN_LIMIT_SEC = 60;
+  let turnSecondsLeft = TURN_LIMIT_SEC;
+  let turnTimerInterval = null;
   let toastTimer = null;
   let reasonTimer = null;
+
+  function updateTurnTimerUI() {
+    if (!turnTimerLabelEl) return;
+    turnTimerLabelEl.textContent = `⏳ ${turnSecondsLeft}`;
+    turnTimerLabelEl.classList.toggle('urgent', turnSecondsLeft <= 10 && !state.gameOver);
+  }
+
+  function stopTurnTimer() {
+    if (turnTimerInterval) {
+      clearInterval(turnTimerInterval);
+      turnTimerInterval = null;
+    }
+  }
+
+  function startTurnTimer(seconds = TURN_LIMIT_SEC) {
+    stopTurnTimer();
+    turnSecondsLeft = Math.max(0, seconds);
+    updateTurnTimerUI();
+    if (state.gameOver) return;
+    turnTimerInterval = setInterval(() => {
+      if (state.gameOver || gameScreenEl.classList.contains('hidden')) {
+        stopTurnTimer();
+        return;
+      }
+      turnSecondsLeft = Math.max(0, turnSecondsLeft - 1);
+      updateTurnTimerUI();
+      if (turnSecondsLeft === 0) {
+        stopTurnTimer();
+        if (isMyTurn()) {
+          handleDrawAndPass('timeoutLog');
+        }
+      }
+    }, 1000);
+  }
 
   function showToast(msg, type = 'info') {
     if (!msg) return;
@@ -180,6 +218,7 @@
     hostLeftModal.classList.add('hidden');
     saveTurnSnapshot();
     render();
+    startTurnTimer();
     showToast(t('gameStartLog', { n: playerCount, cards: startCards }), 'info');
   }
 
@@ -407,7 +446,7 @@
     return { winner: bestPlayer, score: bestScore };
   }
 
-  function handleDrawAndPass() {
+  function handleDrawAndPass(logKey = 'passLog') {
     if (state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
     state.board = cloneBoard(state.turnSnapshot.board);
@@ -423,6 +462,7 @@
       state.consecutivePasses += 1;
       if (state.consecutivePasses >= state.players.length) {
         state.gameOver = true;
+        stopTurnTimer();
         render();
         const { winner, score } = resolveStalemateWinner();
         const wLabel = formatPlayerLabel(winner);
@@ -445,9 +485,10 @@
 
     const pLabel = formatPlayerLabel(player);
     const msgParams = { name: pLabel };
-    advanceTurn('passLog', msgParams, 'info');
+    const toastType = logKey === 'timeoutLog' ? 'error' : 'info';
+    advanceTurn(logKey, msgParams, toastType);
     if (state.isOnline) {
-      pushOnlineGameState('passLog', msgParams, 'info', null);
+      pushOnlineGameState(logKey, msgParams, toastType, null);
     }
   }
 
@@ -492,6 +533,7 @@
     const pLabel = formatPlayerLabel(player);
     if (result.winType) {
       state.gameOver = true;
+      stopTurnTimer();
       render();
       const winKey = result.winType === 'royal_straight_flush' ? 'winRoyal' : 'winNormal';
       const winParams = { name: pLabel, turns: state.turnCount };
@@ -525,6 +567,7 @@
     state.turnCount += 1;
     saveTurnSnapshot();
     render();
+    startTurnTimer();
     showToast(t(msgKey, msgParams), toastType);
   }
 
@@ -1129,6 +1172,7 @@
 
       if (g.winInfo) {
         state.gameOver = true;
+        stopTurnTimer();
         winTitleEl.textContent = g.winInfo.winKey
           ? t(g.winInfo.winKey, g.winInfo.winParams)
           : g.winInfo.title || '';
@@ -1143,14 +1187,18 @@
       render();
 
       const sig = `${state.turnCount}:${state.currentPlayerIndex}`;
-      if (g.lastMessageKey && sig !== lastSyncedTurnSig) {
+      if (sig !== lastSyncedTurnSig) {
         lastSyncedTurnSig = sig;
-        showToast(t(g.lastMessageKey, g.lastMessageParams), g.lastMessageType || 'info');
+        if (!state.gameOver) startTurnTimer();
+        if (g.lastMessageKey) {
+          showToast(t(g.lastMessageKey, g.lastMessageParams), g.lastMessageType || 'info');
+        }
       }
     }
   }
 
   function showLobbyScreen() {
+    stopTurnTimer();
     clearHostGraceTimer();
     if (window.RummiOnline) window.RummiOnline.detachRoom();
     state.isOnline = false;
