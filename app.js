@@ -36,6 +36,8 @@
   const lobbyPlayBtn = document.getElementById('lobbyPlayBtn');
   const lobbyJoinBtn = document.getElementById('lobbyJoinBtn');
   const lobbyBackBtn = document.getElementById('lobbyBackBtn');
+  const likeBtn = document.getElementById('likeBtn');
+  const likeCountEl = document.getElementById('likeCount');
   const goLobbyBtn = document.getElementById('goLobbyBtn');
 
   const createRoomModal = document.getElementById('createRoomModal');
@@ -1488,6 +1490,54 @@
     if (bgResizeTimer) clearTimeout(bgResizeTimer);
     bgResizeTimer = setTimeout(renderLobbyBackground, 180);
   });
+
+  // Global Clicker Like button
+  let baseLikes = 0;
+  let pendingLikes = 0;
+  let likeFlushTimer = null;
+
+  function formatCompactCount(n) {
+    if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+    return String(n);
+  }
+
+  function renderLikeCount() {
+    if (likeCountEl) {
+      likeCountEl.textContent = formatCompactCount(baseLikes + pendingLikes);
+    }
+  }
+
+  if (window.RummiOnline && window.RummiOnline.isAvailable()) {
+    window.RummiOnline.subscribeLikes((serverLikes) => {
+      baseLikes = serverLikes;
+      renderLikeCount();
+    });
+  }
+
+  if (likeBtn) {
+    likeBtn.addEventListener('click', () => {
+      pendingLikes += 1;
+      renderLikeCount();
+      likeBtn.classList.remove('pop');
+      void likeBtn.offsetWidth;
+      likeBtn.classList.add('pop');
+      setTimeout(() => likeBtn.classList.remove('pop'), 120);
+
+      if (likeFlushTimer) clearTimeout(likeFlushTimer);
+      likeFlushTimer = setTimeout(() => {
+        const delta = pendingLikes;
+        pendingLikes = 0;
+        likeFlushTimer = null;
+        if (window.RummiOnline && window.RummiOnline.isAvailable()) {
+          window.RummiOnline.incrementLikes(delta);
+        } else {
+          baseLikes += delta;
+          renderLikeCount();
+        }
+      }, 300);
+    });
+  }
 
   // Bootstrap
   applySavedPrefs();

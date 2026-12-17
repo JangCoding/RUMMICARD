@@ -1445,7 +1445,34 @@ body.dos-mode .lobby-mode-btn.active {
   padding-top: 12px;
   border-top: 1px solid var(--border-soft);
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 8px;
+}
+
+.like-btn {
+  height: 38px;
+  padding: 0 12px;
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.08s;
+}
+
+.like-btn.pop {
+  transform: scale(1.12);
+}
+
+body.dos-mode .like-btn {
+  background: #0c0c0c;
+  color: #cccccc;
+  border-color: #666666;
 }
 
 .bmc-img {

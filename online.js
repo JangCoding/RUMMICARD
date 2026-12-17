@@ -292,6 +292,21 @@
     });
   }
 
+  function subscribeLikes(onUpdate) {
+    if (!db) return;
+    db.ref('stats/likes').on('value', (snap) => {
+      const val = Number(snap.val()) || 0;
+      onUpdate(val);
+    });
+  }
+
+  function incrementLikes(delta) {
+    if (!db || !delta) return;
+    ensureAuth()
+      .then(() => db.ref('stats/likes').set(firebase.database.ServerValue.increment(delta)))
+      .catch(() => {});
+  }
+
   root.RummiOnline = {
     isAvailable: () => Boolean(db),
     HOST_GRACE_MS,
@@ -304,5 +319,7 @@
     startOnlineGame,
     syncGameState,
     detachRoom,
+    subscribeLikes,
+    incrementLikes,
   };
 })(window);
