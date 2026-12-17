@@ -115,3 +115,7 @@ test('validateTurnEnd enforces 12+ first registration and no 2 Card on first reg
   assert.equal(withTwo.valid, false);
   assert.equal(withTwo.errorKey, 'errFirstRegTwoCard');
 });
+
+test('calculateHandScore sums card values with Joker = 12', () => {
+  assert.equal(R.calculateHandScore([c('S', 1), c('H', 11), jk(1)]), 1 + 10 + 12);
+});

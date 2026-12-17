@@ -12,6 +12,7 @@
     board: [],
     currentPlayerIndex: 0,
     turnCount: 1,
+    consecutivePasses: 0,
     turnSnapshot: null,
     turnHistory: [],
     selected: [], // [{ source: 'hand'|'board', groupIndex?: number, cardId: string }]
@@ -43,7 +44,6 @@
   const copyCodeBtn = document.getElementById('copyCodeBtn');
   const hostNicknameInput = document.getElementById('hostNicknameInput');
   const shareRoomBtn = document.getElementById('shareRoomBtn');
-  const simJoinBtn = document.getElementById('simJoinBtn');
   const shareFeedbackEl = document.getElementById('shareFeedback');
   const roomPlayerSlotsEl = document.getElementById('roomPlayerSlots');
   const startOnlineGameBtn = document.getElementById('startOnlineGameBtn');
@@ -172,6 +172,7 @@
     state.board = [];
     state.currentPlayerIndex = 0;
     state.turnCount = 1;
+    state.consecutivePasses = 0;
     state.selected = [];
     state.gameOver = false;
 
@@ -391,6 +392,21 @@
     return typeName;
   }
 
+  function resolveStalemateWinner() {
+    let bestPlayer = state.players[0];
+    let bestScore = Infinity;
+    let bestCount = Infinity;
+    for (const p of state.players) {
+      const score = R.calculateHandScore(p.hand);
+      if (score < bestScore || (score === bestScore && p.hand.length < bestCount)) {
+        bestScore = score;
+        bestCount = p.hand.length;
+        bestPlayer = p;
+      }
+    }
+    return { winner: bestPlayer, score: bestScore };
+  }
+
   function handleDrawAndPass() {
     if (state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
@@ -402,6 +418,29 @@
       const drawn = state.deck.shift();
       player.hand.push(drawn);
       sortCardsList(player.hand);
+      state.consecutivePasses = 0;
+    } else {
+      state.consecutivePasses += 1;
+      if (state.consecutivePasses >= state.players.length) {
+        state.gameOver = true;
+        render();
+        const { winner, score } = resolveStalemateWinner();
+        const wLabel = formatPlayerLabel(winner);
+        const winParams = { name: wLabel, pts: score, turns: state.turnCount };
+        winTitleEl.textContent = t('winStalemate', winParams);
+        updateWinModalReplayBtn();
+        winModal.classList.remove('hidden');
+        if (state.isOnline) {
+          pushOnlineGameState('winStalemate', winParams, 'success', {
+            winnerName: wLabel,
+            winType: 'stalemate',
+            turnCount: state.turnCount,
+            winKey: 'winStalemate',
+            winParams,
+          });
+        }
+        return;
+      }
     }
 
     const pLabel = formatPlayerLabel(player);
@@ -446,6 +485,7 @@
 
     const wasRegistered = player.registered;
     player.registered = true;
+    state.consecutivePasses = 0;
     state.board = state.board.filter((g) => g.length > 0);
     state.selected = [];
 
@@ -965,6 +1005,14 @@
   let isRoomHost = true;
   let pendingKickIndex = null;
   let lastSyncedTurnSig = '';
+  let hostGraceTimer = null;
+
+  function clearHostGraceTimer() {
+    if (hostGraceTimer) {
+      clearTimeout(hostGraceTimer);
+      hostGraceTimer = null;
+    }
+  }
 
   function getSavedNickname() {
     try {
@@ -990,6 +1038,7 @@
         players: state.players,
         currentPlayerIndex: state.currentPlayerIndex,
         turnCount: state.turnCount,
+        consecutivePasses: state.consecutivePasses,
         lastMessageKey,
         lastMessageParams,
         lastMessageType,
@@ -1000,6 +1049,7 @@
 
   function handleOnlineRoomUpdate(roomData, clientId) {
     if (roomData.hostLeft || roomData.status === 'closed') {
+      clearHostGraceTimer();
       if (window.RummiOnline) window.RummiOnline.detachRoom();
       if (!isRoomHost) {
         createRoomModal.classList.add('hidden');
@@ -1007,6 +1057,24 @@
         hostLeftModal.classList.remove('hidden');
       }
       return;
+    }
+
+    isRoomHost = roomData.hostId === clientId;
+
+    // 60-second grace period if host temporarily backgrounds (e.g., KakaoTalk)
+    if (roomData.hostDisconnectedAt && !isRoomHost) {
+      const graceMs = (window.RummiOnline && window.RummiOnline.HOST_GRACE_MS) || 60000;
+      const elapsed = Math.max(0, Date.now() - roomData.hostDisconnectedAt);
+      const remaining = Math.max(0, graceMs - elapsed);
+      clearHostGraceTimer();
+      hostGraceTimer = setTimeout(() => {
+        if (window.RummiOnline) window.RummiOnline.detachRoom();
+        createRoomModal.classList.add('hidden');
+        winModal.classList.add('hidden');
+        hostLeftModal.classList.remove('hidden');
+      }, remaining);
+    } else {
+      clearHostGraceTimer();
     }
 
     const players = Array.isArray(roomData.players) ? roomData.players : [];
@@ -1053,6 +1121,7 @@
       }));
       state.currentPlayerIndex = g.currentPlayerIndex || 0;
       state.turnCount = g.turnCount || 1;
+      state.consecutivePasses = g.consecutivePasses || 0;
       state.selected = [];
 
       const myPlayer = state.players[state.myPlayerIndex];
@@ -1082,6 +1151,7 @@
   }
 
   function showLobbyScreen() {
+    clearHostGraceTimer();
     if (window.RummiOnline) window.RummiOnline.detachRoom();
     state.isOnline = false;
     state.onlineRoomCode = '';
@@ -1127,8 +1197,6 @@
     hostNicknameInput.classList.toggle('hidden', !isRoomHost);
     startOnlineGameBtn.disabled = !isRoomHost || roomPlayers.length < 2;
     startOnlineGameBtn.textContent = isRoomHost ? t('startGame') : t('waitingHost');
-    simJoinBtn.classList.toggle('hidden', !isRoomHost);
-    simJoinBtn.disabled = roomPlayers.length >= 4;
   }
 
   async function openCreateRoomModal() {
@@ -1228,18 +1296,6 @@
 
   hostLeftExitBtn.addEventListener('click', () => {
     showLobbyScreen();
-  });
-
-  simJoinBtn.addEventListener('click', async () => {
-    if (roomPlayers.length >= 4) return;
-    try {
-      if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode) {
-        await window.RummiOnline.addTestPlayer(currentRoomCode);
-      } else {
-        roomPlayers.push({ name: `${roomPlayers.length + 1}P`, nickname: '' });
-        renderRoomSlots();
-      }
-    } catch {}
   });
 
   copyCodeBtn.addEventListener('click', async () => {

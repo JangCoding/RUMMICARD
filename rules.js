@@ -437,6 +437,15 @@
     };
   }
 
+  function calculateHandScore(hand) {
+    if (!Array.isArray(hand)) return 0;
+    let sum = 0;
+    for (const c of hand) {
+      sum += c.isJoker ? 12 : cardRankValue(c.rank);
+    }
+    return sum;
+  }
+
   return {
     SUITS,
     SUIT_SYMBOLS,
@@ -444,6 +453,7 @@
     MELD_NAMES,
     rankLabel,
     cardRankValue,
+    calculateHandScore,
     createDeck,
     shuffleDeck,
     evaluateMeld,

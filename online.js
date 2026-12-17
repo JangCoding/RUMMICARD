@@ -65,6 +65,7 @@
   }
 
   const ROOM_TTL_MS = 15 * 60 * 1000;
+  const HOST_GRACE_MS = 60 * 1000; // 60초 유예 (카톡 전환 등 대비)
 
   function isRoomExpired(data) {
     if (!data) return false;
@@ -98,15 +99,15 @@
     roomListener = null;
   }
 
-  function attachHostDisconnect(targetRef, clientId) {
+  function attachHostDisconnect(targetRef) {
     if (!db) return;
     connRef = db.ref('.info/connected');
     connListener = (snap) => {
       if (snap.val() === true) {
         activeDisconnectRef = targetRef;
+        targetRef.update({ hostDisconnectedAt: null }).catch(() => {});
         targetRef.onDisconnect().update({
-          hostLeft: true,
-          status: 'closed',
+          hostDisconnectedAt: firebase.database.ServerValue.TIMESTAMP,
         });
       }
     };
@@ -138,7 +139,7 @@
 
       if (res.committed) {
         roomRef = candidateRef;
-        attachHostDisconnect(roomRef, clientId);
+        attachHostDisconnect(roomRef);
         roomListener = (snap) => {
           const data = snap.val();
           if (data) onUpdate(data, clientId);
@@ -213,29 +214,15 @@
     roomRef = targetRef;
     roomListener = (s) => {
       const val = s.val();
-      if (val) onUpdate(val, clientId);
+      if (val) {
+        if (val.hostId === clientId && !connRef) {
+          attachHostDisconnect(roomRef);
+        }
+        onUpdate(val, clientId);
+      }
     };
     roomRef.on('value', roomListener);
     return { clientId };
-  }
-
-  async function addTestPlayer(roomCode) {
-    if (!db || !roomCode) return;
-    await db.ref(`rooms/${roomCode}`).transaction((data) => {
-      if (!data || data.status !== 'waiting') return data;
-      const players = Array.isArray(data.players) ? data.players.slice() : [];
-      if (players.length >= 4) return data;
-      players.push({
-        id: 'test_' + Math.random().toString(36).slice(2, 8),
-        name: `${players.length + 1}P`,
-        nickname: '',
-      });
-      return {
-        ...data,
-        players,
-        lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
-      };
-    });
   }
 
   async function kickPlayer(roomCode, playerIndex) {
@@ -264,7 +251,16 @@
     detachRoom();
     try {
       if (isHost) {
-        await targetRef.update({ hostLeft: true, status: 'closed' });
+        const snap = await targetRef.child('status').once('value');
+        if (snap.val() === 'waiting') {
+          await targetRef.remove();
+        } else {
+          await targetRef.update({
+            hostLeft: true,
+            status: 'closed',
+            lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+          });
+        }
       } else {
         await targetRef.transaction((data) => {
           if (!data || data.status !== 'waiting') return data;
@@ -298,11 +294,11 @@
 
   root.RummiOnline = {
     isAvailable: () => Boolean(db),
+    HOST_GRACE_MS,
     ensureAuth,
     createRoom,
     updateHostNickname,
     joinRoom,
-    addTestPlayer,
     kickPlayer,
     leaveRoom,
     startOnlineGame,
