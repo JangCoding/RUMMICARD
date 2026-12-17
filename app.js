@@ -718,7 +718,10 @@
       dot.className = 'player-dot';
 
       const nameEl = document.createElement('strong');
-      nameEl.textContent = p.name;
+      const isFourPlayers = state.players.length >= 4;
+      const isActive = idx === state.currentPlayerIndex;
+      const showNick = p.nickname && (!isFourPlayers || isActive);
+      nameEl.textContent = showNick ? p.nickname : p.name;
 
       const countEl = document.createElement('span');
       countEl.textContent = String(p.hand.length);

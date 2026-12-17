@@ -1315,6 +1315,10 @@ body.dos-mode .lobby-mode-btn.active {
     text-overflow: ellipsis;
   }
 
+  .player-pill.active {
+    flex: 1.45 1 0;
+  }
+
   .action-bar {
     padding: 8px 10px;
     gap: 6px;
