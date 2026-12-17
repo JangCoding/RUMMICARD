@@ -5,8 +5,8 @@
 
   const DICT = {
     ko: {
-      appTitle: 'RummiCard',
-      appSub: '포커 족보 에디션',
+      appTitle: '루미카드',
+      appSub: '플레잉 카드 에디션',
       local: '로컬',
       online: '온라인',
       play: '시작',
@@ -14,7 +14,7 @@
       selectPlayers: '인원 선택',
       back: '뒤로',
       deckCount: '남은 패 {n}',
-      compact: '간략',
+      compact: '작게',
       actionPlay: '내기',
       actionUndo: '되돌리기',
       actionReset: '초기화',
@@ -84,7 +84,7 @@
       meld_long_straight: 'L-Straight',
       meld_full_house: 'Full House',
       meld_royal: 'Royal SF',
-      rulesTitle: 'RummiCard 규칙 안내',
+      rulesTitle: '루미카드 규칙 안내',
       ruleDeckTitle: '덱 / 시작패',
       ruleDeckDesc: '54장 (조커 2) · 1~3인 10장 / 4인 7장',
       ruleScoreTitle: '점수',
@@ -106,7 +106,7 @@
     },
     en: {
       appTitle: 'RummiCard',
-      appSub: 'Poker Meld Edition',
+      appSub: 'Playing Card Edition',
       local: 'LOCAL',
       online: 'ONLINE',
       play: 'PLAY',
