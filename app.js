@@ -1261,7 +1261,8 @@
       }
       roomPlayerSlotsEl.appendChild(slot);
     });
-    hostNicknameInput.classList.toggle('hidden', !isRoomHost);
+    hostNicknameInput.classList.remove('hidden');
+    hostNicknameInput.placeholder = t('nickPlaceholder');
     roomVisSwitchEl.classList.toggle('hidden', !isRoomHost);
     roomPublicBtn.classList.toggle('active', isRoomPublic);
     roomPrivateBtn.classList.toggle('active', !isRoomPublic);
@@ -1340,6 +1341,7 @@
       const { roomCode } = await window.RummiOnline.joinRandomPublicRoom(nick, handleOnlineRoomUpdate);
       currentRoomCode = roomCode;
       roomCodeDisplayEl.textContent = roomCode;
+      hostNicknameInput.value = nick;
       shareFeedbackEl.textContent = '';
       createRoomModal.classList.remove('hidden');
     } catch (err) {
@@ -1398,10 +1400,8 @@
   hostNicknameInput.addEventListener('input', () => {
     const nick = hostNicknameInput.value.trim().slice(0, 5);
     saveNickname(nick);
-    if (roomPlayers[0]) roomPlayers[0].nickname = nick;
-    renderRoomSlots();
-    if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode && isRoomHost) {
-      window.RummiOnline.updateHostNickname(currentRoomCode, nick).catch(() => {});
+    if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode) {
+      window.RummiOnline.updatePlayerNickname(currentRoomCode, nick).catch(() => {});
     }
   });
 
@@ -1503,6 +1503,7 @@
         await window.RummiOnline.joinRoom(code, nick, handleOnlineRoomUpdate);
         joinRoomModal.classList.add('hidden');
         roomCodeDisplayEl.textContent = code;
+        hostNicknameInput.value = nick;
         shareFeedbackEl.textContent = '';
         createRoomModal.classList.remove('hidden');
       } catch (err) {

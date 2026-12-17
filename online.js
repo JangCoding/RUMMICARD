@@ -187,11 +187,21 @@
     await syncPublicIndex(roomCode, Boolean(isPublic), 'waiting', playerCount);
   }
 
-  async function updateHostNickname(roomCode, nickname) {
+  async function updatePlayerNickname(roomCode, nickname) {
     if (!db || !roomCode) return;
-    await db.ref(`rooms/${roomCode}`).update({
-      'players/0/nickname': nickname || '',
-      lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+    const clientId = await ensureAuth();
+    const targetRef = db.ref(`rooms/${roomCode}`);
+    await targetRef.transaction((data) => {
+      if (!data || !Array.isArray(data.players)) return data;
+      const idx = data.players.findIndex((p) => p && p.id === clientId);
+      if (idx === -1) return data;
+      const players = data.players.slice();
+      players[idx] = { ...players[idx], nickname: nickname || '' };
+      return {
+        ...data,
+        players,
+        lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+      };
     });
   }
 
@@ -406,7 +416,7 @@
     ensureAuth,
     createRoom,
     setRoomVisibility,
-    updateHostNickname,
+    updatePlayerNickname,
     joinRoom,
     joinRandomPublicRoom,
     kickPlayer,
