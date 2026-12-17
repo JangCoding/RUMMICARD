@@ -40,12 +40,7 @@
     const deck = [];
     for (const suit of SUITS) {
       for (let rank = 1; rank <= 13; rank++) {
-        deck.push({
-          id: `${suit}_${rank}`,
-          suit,
-          rank,
-          isJoker: false,
-        });
+        deck.push({ id: `${suit}_${rank}`, suit, rank, isJoker: false });
       }
     }
     deck.push({ id: 'JK_1', suit: 'JOKER', rank: 0, isJoker: true });
@@ -74,21 +69,27 @@
     return false;
   }
 
+  function invalidResult(reasonKey, reason, reasonParams = null) {
+    return {
+      valid: false,
+      type: null,
+      name: 'Invalid',
+      score: 0,
+      canFirstRegister: false,
+      isRoyalStraightFlush: false,
+      orderedIds: null,
+      reasonKey,
+      reasonParams,
+      reason,
+    };
+  }
+
   /**
    * Evaluate a group of cards against the 6 allowed melds.
-   * Returns { valid, type, name, score, canFirstRegister, isRoyalStraightFlush, reason }
    */
   function evaluateMeld(cards) {
     if (!Array.isArray(cards) || cards.length < 2) {
-      return {
-        valid: false,
-        type: null,
-        name: '유효하지 않음',
-        score: 0,
-        canFirstRegister: false,
-        isRoyalStraightFlush: false,
-        reason: '최소 2장 이상의 카드가 필요합니다.',
-      };
+      return invalidResult('errNeedTwo', '최소 2장 이상의 카드가 필요합니다.');
     }
 
     const jokers = cards.filter((c) => c.isJoker);
@@ -96,34 +97,18 @@
     const jokerCount = jokers.length;
 
     if (hasDuplicateRealCards(nonJokers)) {
-      return {
-        valid: false,
-        type: null,
-        name: '유효하지 않음',
-        score: 0,
-        canFirstRegister: false,
-        isRoyalStraightFlush: false,
-        reason: '중복된 카드가 있습니다.',
-      };
+      return invalidResult('errDuplicate', '중복된 카드가 있습니다.');
     }
 
     const len = cards.length;
 
-    // 1. 투카드 (Two Card): 2 cards, same rank (joker allowed with at least 1 real card)
+    // 1. 2 Card: same rank, at least 1 real card
     if (len === 2) {
       if (nonJokers.length === 0) {
-        return {
-          valid: false,
-          type: null,
-          name: '유효하지 않음',
-          score: 0,
-          canFirstRegister: false,
-          isRoyalStraightFlush: false,
-          reason: '조커만 2장으로는 투카드를 만들 수 없습니다.',
-        };
+        return invalidResult('errTwoJokerOnly', '조커만 2장으로는 낼 수 없습니다.');
       }
       if (nonJokers.length === 1 || nonJokers[0].rank === nonJokers[1].rank) {
-        const val = cardRankValue(nonJokers[0].rank, true);
+        const val = cardRankValue(nonJokers[0].rank);
         return {
           valid: true,
           type: 'two_card',
@@ -131,43 +116,39 @@
           score: val * 2,
           canFirstRegister: false,
           isRoyalStraightFlush: false,
+          orderedIds: null,
+          reasonKey: null,
+          reasonParams: null,
           reason: null,
         };
       }
-      return {
-        valid: false,
-        type: null,
-        name: '유효하지 않음',
-        score: 0,
-        canFirstRegister: false,
-        isRoyalStraightFlush: false,
-        reason: '2장 조합은 같은 숫자여야 합니다(투카드).',
-      };
+      return invalidResult('errTwoSameRank', '2장은 같은 숫자여야 합니다.');
     }
 
-    // Helper: check if all nonJokers share the same rank
     const uniqueRanks = new Set(nonJokers.map((c) => c.rank));
     const uniqueSuits = new Set(nonJokers.map((c) => c.suit));
 
-    // 2. 스리카드 (Three of a Kind): 3 cards, same rank (joker allowed)
+    // Candidate 3 Card (may compete with S-Straight when 1 real + 2 jokers)
+    let threeCardCandidate = null;
     if (len === 3 && nonJokers.length >= 1 && uniqueRanks.size === 1) {
-      const rank = nonJokers[0].rank;
-      const val = cardRankValue(rank, true);
-      return {
+      const val = cardRankValue(nonJokers[0].rank);
+      threeCardCandidate = {
         valid: true,
         type: 'three_card',
         name: MELD_NAMES.three_card,
         score: val * 3,
         canFirstRegister: true,
         isRoyalStraightFlush: false,
+        orderedIds: null,
+        reasonKey: null,
+        reasonParams: null,
         reason: null,
       };
     }
 
-    // 3. 포카인드 (Four of a Kind): 4 cards, same rank, all distinct suits (joker allowed)
+    // 3. 4 Card: 4 cards, same rank
     if (len === 4 && nonJokers.length >= 1 && uniqueRanks.size === 1) {
-      const rank = nonJokers[0].rank;
-      const val = cardRankValue(rank, true);
+      const val = cardRankValue(nonJokers[0].rank);
       return {
         valid: true,
         type: 'four_card',
@@ -175,31 +156,47 @@
         score: val * 4,
         canFirstRegister: true,
         isRoyalStraightFlush: false,
+        orderedIds: null,
+        reasonKey: null,
+        reasonParams: null,
         reason: null,
       };
     }
 
-    // 4. 풀하우스 (Full House): 5 cards = 3 of rank A + 2 of rank B (A !== B)
+    // 4. Full House: 5 cards = 3 of rank A + 2 of rank B (also 3 real + 2 jokers)
+    if (len === 5 && uniqueRanks.size === 1 && nonJokers.length === 3 && jokerCount === 2) {
+      const r = nonJokers[0].rank;
+      // 3 of r + 2 jokers acting as highest pair (K=12)
+      const score = 3 * cardRankValue(r) + 2 * 12;
+      return {
+        valid: true,
+        type: 'full_house',
+        name: MELD_NAMES.full_house,
+        score,
+        canFirstRegister: true,
+        isRoyalStraightFlush: false,
+        orderedIds: null,
+        reasonKey: null,
+        reasonParams: null,
+        reason: null,
+      };
+    }
+
     if (len === 5 && uniqueRanks.size === 2) {
       const counts = {};
       for (const c of nonJokers) {
         counts[c.rank] = (counts[c.rank] || 0) + 1;
       }
-      const ranks = Object.keys(counts).map(Number);
-      const [r1, r2] = ranks;
+      const [r1, r2] = Object.keys(counts).map(Number);
       const c1 = counts[r1];
       const c2 = counts[r2];
 
-      // Possible assignments: (r1=3, r2=2) or (r1=2, r2=3)
-      // Since total real + jokers = 5, we just need c1 <= 3 && c2 <= 3 and at least one can be 3 and the other 2
       let bestScore = -1;
       if (c1 <= 3 && c2 <= 2) {
-        const s = 3 * cardRankValue(r1, true) + 2 * cardRankValue(r2, true);
-        if (s > bestScore) bestScore = s;
+        bestScore = Math.max(bestScore, 3 * cardRankValue(r1) + 2 * cardRankValue(r2));
       }
       if (c1 <= 2 && c2 <= 3) {
-        const s = 2 * cardRankValue(r1, true) + 3 * cardRankValue(r2, true);
-        if (s > bestScore) bestScore = s;
+        bestScore = Math.max(bestScore, 2 * cardRankValue(r1) + 3 * cardRankValue(r2));
       }
 
       if (bestScore >= 0) {
@@ -210,76 +207,81 @@
           score: bestScore,
           canFirstRegister: true,
           isRoyalStraightFlush: false,
+          orderedIds: null,
+          reasonKey: null,
+          reasonParams: null,
           reason: null,
         };
       }
     }
 
-    // 5 & 6. 스트레이트 (Short Straight: 3~4 same suit, Long Straight: 5+ any suit)
+    // 5 & 6. Straights (S-Straight: 3-4 same suit, L-Straight: 5+ any suit)
+    let straightCandidate = null;
     if (len >= 3 && len <= 13) {
-      // Short straight requires same suit for all nonJokers
       const isShort = len === 3 || len === 4;
       const sameSuit = uniqueSuits.size <= 1;
 
       if (!isShort || sameSuit) {
-        // Check if nonJokers have duplicate ranks (cannot have two 5s in a straight)
         if (uniqueRanks.size === nonJokers.length) {
-          // Try all consecutive windows [start, start + len - 1] within 1..14
           let bestStraightScore = -1;
+          let bestOrderedIds = null;
 
           for (let start = 1; start <= 14 - len + 1; start++) {
             const end = start + len - 1;
             let fitsAll = true;
-            const usedPositions = new Set();
+            const posMap = new Map();
 
             for (const c of nonJokers) {
               if (c.rank === 1) {
-                // Ace can be 1 or 14, whichever fits in [start, end]
-                const canLow = start <= 1 && 1 <= end && !usedPositions.has(1);
-                const canHigh = start <= 14 && 14 <= end && !usedPositions.has(14);
+                const canLow = start <= 1 && 1 <= end && !posMap.has(1);
+                const canHigh = start <= 14 && 14 <= end && !posMap.has(14);
                 if (canHigh) {
-                  usedPositions.add(14);
+                  posMap.set(14, c);
                 } else if (canLow) {
-                  usedPositions.add(1);
+                  posMap.set(1, c);
                 } else {
                   fitsAll = false;
                   break;
                 }
+              } else if (c.rank >= start && c.rank <= end && !posMap.has(c.rank)) {
+                posMap.set(c.rank, c);
               } else {
-                if (c.rank >= start && c.rank <= end && !usedPositions.has(c.rank)) {
-                  usedPositions.add(c.rank);
-                } else {
-                  fitsAll = false;
-                  break;
-                }
+                fitsAll = false;
+                break;
               }
             }
 
-            if (fitsAll && usedPositions.size + jokerCount === len) {
-              // Sum of cardRankValue for start..end
+            if (fitsAll && posMap.size + jokerCount === len) {
               let windowScore = 0;
+              const ordered = [];
+              let jIdx = 0;
               for (let pos = start; pos <= end; pos++) {
                 windowScore += cardRankValue(pos);
+                if (posMap.has(pos)) ordered.push(posMap.get(pos).id);
+                else ordered.push(jokers[jIdx++].id);
               }
               if (windowScore > bestStraightScore) {
                 bestStraightScore = windowScore;
+                bestOrderedIds = ordered;
               }
             }
           }
 
           if (bestStraightScore >= 0) {
             if (isShort) {
-              return {
+              straightCandidate = {
                 valid: true,
                 type: 'short_straight',
                 name: MELD_NAMES.short_straight,
                 score: bestStraightScore,
                 canFirstRegister: true,
                 isRoyalStraightFlush: false,
+                orderedIds: bestOrderedIds,
+                reasonKey: null,
+                reasonParams: null,
                 reason: null,
               };
             } else {
-              // Long straight (5+ cards)
               const isRoyal =
                 len === 5 &&
                 jokerCount === 0 &&
@@ -290,57 +292,42 @@
                 uniqueRanks.has(13) &&
                 uniqueRanks.has(1);
 
-              return {
+              straightCandidate = {
                 valid: true,
                 type: 'long_straight',
-                name: isRoyal ? 'Royal Straight Flush' : MELD_NAMES.long_straight,
+                name: isRoyal ? 'Royal SF' : MELD_NAMES.long_straight,
                 score: bestStraightScore,
                 canFirstRegister: true,
                 isRoyalStraightFlush: isRoyal,
+                orderedIds: bestOrderedIds,
+                reasonKey: null,
+                reasonParams: null,
                 reason: null,
               };
             }
           }
         }
-      } else if (isShort && !sameSuit) {
-        // Give helpful error if it would have been a straight with mixed suits
-        return {
-          valid: false,
-          type: null,
-          name: '유효하지 않음',
-          score: 0,
-          canFirstRegister: false,
-          isRoyalStraightFlush: false,
-          reason: '3~4장 스트레이트(숏 스트레이트)는 모두 같은 문양이어야 합니다.',
-        };
+      } else if (isShort && !sameSuit && !threeCardCandidate) {
+        return invalidResult('errShortSuit', '3~4장 스트레이트는 같은 문양이어야 합니다.');
       }
     }
 
-    return {
-      valid: false,
-      type: null,
-      name: '유효하지 않음',
-      score: 0,
-      canFirstRegister: false,
-      isRoyalStraightFlush: false,
-      reason: '허용된 6가지 족보 조건에 맞지 않습니다.',
-    };
+    // If both 3 Card and S-Straight are possible (e.g., 1 real + 2 jokers), pick higher score
+    if (threeCardCandidate && straightCandidate) {
+      return straightCandidate.score > threeCardCandidate.score
+        ? straightCandidate
+        : threeCardCandidate;
+    }
+    if (threeCardCandidate) return threeCardCandidate;
+    if (straightCandidate) return straightCandidate;
+
+    return invalidResult('errInvalidMeld', '허용된 족보 조건에 맞지 않습니다.');
   }
 
-  /**
-   * Validate a player's turn end.
-   * @param {Object} params
-   * @param {boolean} params.isRegistered - Whether player already completed first registration before this turn
-   * @param {Array<Array<Object>>} params.initialBoard - Board groups at start of turn
-   * @param {Array<Array<Object>>} params.currentBoard - Board groups at end of turn
-   * @param {Array<Object>} params.initialHand - Player hand at start of turn
-   * @param {Array<Object>} params.currentHand - Player hand at end of turn
-   */
   function validateTurnEnd({ isRegistered, initialBoard, currentBoard, initialHand, currentHand }) {
     const nonEmptyCurrent = currentBoard.filter((g) => g.length > 0);
     const nonEmptyInitial = initialBoard.filter((g) => g.length > 0);
 
-    // Check hand cards played
     const initialHandIds = new Set(initialHand.map((c) => c.id));
     const currentHandIds = new Set(currentHand.map((c) => c.id));
 
@@ -348,20 +335,20 @@
       if (!initialHandIds.has(id)) {
         return {
           valid: false,
-          error: '바닥에 있던 카드를 손패로 가져올 수 없습니다.',
+          errorKey: 'errNoBoardTake',
+          error: '테이블 카드를 손패로 가져올 수 없습니다.',
         };
       }
     }
 
-    const playedCount = initialHandIds.size - currentHandIds.size;
-    if (playedCount <= 0) {
+    if (initialHandIds.size - currentHandIds.size <= 0) {
       return {
         valid: false,
-        error: '이번 턴에 손패에서 최소 1장 이상 내려놓아야 합니다. 낼 패가 없으면 카드를 뽑고 턴을 넘기세요.',
+        errorKey: 'errNeedOneCard',
+        error: '손패에서 최소 1장 이상 내야 합니다.',
       };
     }
 
-    // Check every table card from initialBoard is still on currentBoard
     const initialBoardIds = new Set();
     for (const g of nonEmptyInitial) {
       for (const c of g) initialBoardIds.add(c.id);
@@ -374,36 +361,29 @@
       if (!currentBoardIds.has(id)) {
         return {
           valid: false,
-          error: '기존 바닥의 카드(조커 포함)는 반드시 바닥에 남아있어야 합니다.',
+          errorKey: 'errBoardMissing',
+          error: '기존 테이블 카드는 바닥에 남아있어야 합니다.',
         };
       }
     }
 
-    // Evaluate all current board groups
-    const evaluated = nonEmptyCurrent.map((g) => ({
-      cards: g,
-      eval: evaluateMeld(g),
-    }));
-
+    const evaluated = nonEmptyCurrent.map((g) => ({ cards: g, eval: evaluateMeld(g) }));
     const invalidGroupIndex = evaluated.findIndex((item) => !item.eval.valid);
     if (invalidGroupIndex !== -1) {
       const bad = evaluated[invalidGroupIndex];
       return {
         valid: false,
-        error: `바닥 ${invalidGroupIndex + 1}번 그룹이 유효하지 않습니다: ${bad.eval.reason}`,
+        errorKey: 'errInvalidGroup',
+        errorParams: { idx: invalidGroupIndex + 1, reasonKey: bad.eval.reasonKey, reason: bad.eval.reason },
+        error: `테이블 ${invalidGroupIndex + 1}번 묶음이 유효하지 않습니다: ${bad.eval.reason}`,
       };
     }
 
-    // If not yet registered:
-    // 1. Existing board groups must not have been modified
-    // 2. Newly added groups must all have canFirstRegister === true
-    // 3. Total score of newly added groups >= 15
     if (!isRegistered) {
       const serializeGroup = (g) => g.map((c) => c.id).sort().join(',');
       const remainingInitial = nonEmptyInitial.map(serializeGroup);
       const currentSerialized = nonEmptyCurrent.map(serializeGroup);
 
-      // Match each initial group 1-to-1 in currentBoard
       const unmatchedCurrentIndices = new Set(currentSerialized.map((_, idx) => idx));
       for (const initKey of remainingInitial) {
         let foundIdx = -1;
@@ -416,7 +396,8 @@
         if (foundIdx === -1) {
           return {
             valid: false,
-            error: '첫 등록 전에는 기존 바닥의 족보를 건드릴 수 없습니다.',
+            errorKey: 'errBeforeRegBoard',
+            error: '첫 등록 전에는 기존 테이블 묶음을 수정할 수 없습니다.',
           };
         }
         unmatchedCurrentIndices.delete(foundIdx);
@@ -428,7 +409,8 @@
         if (!item.eval.canFirstRegister) {
           return {
             valid: false,
-            error: `첫 등록 시에는 '${item.eval.name}'을(를) 사용할 수 없습니다. (투카드 제외 나머지 족보 가능)`,
+            errorKey: 'errFirstRegTwoCard',
+            error: '첫 등록 시에는 2 Card를 사용할 수 없습니다.',
           };
         }
         newGroupsScore += item.eval.score;
@@ -437,12 +419,13 @@
       if (newGroupsScore < 12) {
         return {
           valid: false,
+          errorKey: 'errFirstRegPoints',
+          errorParams: { pts: newGroupsScore },
           error: `첫 등록은 합계 12점 이상이어야 합니다. (현재 ${newGroupsScore}점)`,
         };
       }
     }
 
-    // Check win conditions
     const normalWin = currentHand.length === 0;
     const royalWin = evaluated.some((item) => item.eval.isRoyalStraightFlush);
 

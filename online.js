@@ -12,6 +12,7 @@
   };
 
   let db = null;
+  let auth = null;
   if (typeof firebase !== 'undefined') {
     if (!firebase.apps.length) {
       firebase.initializeApp(firebaseConfig);
@@ -19,21 +20,77 @@
     if (typeof firebase.database === 'function') {
       db = firebase.database();
     }
+    if (typeof firebase.auth === 'function') {
+      auth = firebase.auth();
+    }
   }
 
-  function getClientId() {
-    let id = sessionStorage.getItem('rummicard_client_id');
-    if (!id) {
-      id = 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-      sessionStorage.setItem('rummicard_client_id', id);
+  let authPromise = null;
+  function ensureAuth() {
+    if (!auth) return Promise.resolve(getFallbackClientId());
+    if (auth.currentUser) return Promise.resolve(auth.currentUser.uid);
+    if (!authPromise) {
+      authPromise = auth
+        .signInAnonymously()
+        .then((cred) => cred.user.uid)
+        .catch(() => getFallbackClientId());
     }
-    return id;
+    return authPromise;
+  }
+
+  function getFallbackClientId() {
+    try {
+      let id = sessionStorage.getItem('rummicard_client_id');
+      if (!id) {
+        id = 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        sessionStorage.setItem('rummicard_client_id', id);
+      }
+      return id;
+    } catch {
+      return 'c_' + Math.random().toString(36).slice(2, 10);
+    }
+  }
+
+  function generateUtcRoomCode() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const now = Date.now();
+    const seed = (now ^ Math.floor(Math.random() * 0xfffff)) >>> 0;
+    let val = seed;
+    let code = '';
+    for (let i = 0; i < 5; i++) {
+      code += alphabet[val % alphabet.length];
+      val = Math.floor(val / alphabet.length) ^ ((now >> (i * 5)) & 0x1f);
+    }
+    return code;
+  }
+
+  const ROOM_TTL_MS = 15 * 60 * 1000;
+
+  function isRoomExpired(data) {
+    if (!data) return false;
+    const ts = data.lastActiveAt || data.createdAt || 0;
+    return ts > 0 && Date.now() - ts > ROOM_TTL_MS;
   }
 
   let roomRef = null;
   let roomListener = null;
+  let connRef = null;
+  let connListener = null;
+  let activeDisconnectRef = null;
 
   function detachRoom() {
+    if (activeDisconnectRef) {
+      try {
+        activeDisconnectRef.onDisconnect().cancel();
+      } catch {}
+      activeDisconnectRef = null;
+    }
+    if (connRef && connListener) {
+      connRef.off('value', connListener);
+    }
+    connRef = null;
+    connListener = null;
+
     if (roomRef && roomListener) {
       roomRef.off('value', roomListener);
     }
@@ -41,73 +98,116 @@
     roomListener = null;
   }
 
-  const ROOM_TTL_MS = 15 * 60 * 1000; // 15분 미활동 시 방 폐쇄
-
-  function isRoomExpired(data) {
-    const ts = data.lastActiveAt || data.createdAt || 0;
-    return ts > 0 && Date.now() - ts > ROOM_TTL_MS;
+  function attachHostDisconnect(targetRef, clientId) {
+    if (!db) return;
+    connRef = db.ref('.info/connected');
+    connListener = (snap) => {
+      if (snap.val() === true) {
+        activeDisconnectRef = targetRef;
+        targetRef.onDisconnect().update({
+          hostLeft: true,
+          status: 'closed',
+        });
+      }
+    };
+    connRef.on('value', connListener);
   }
 
-  async function createRoom(roomCode, nickname, onUpdate) {
-    if (!db) throw new Error('Firebase Realtime Database가 초기화되지 않았습니다.');
+  async function createRoom(nickname, onUpdate) {
+    if (!db) throw new Error('Firebase Realtime Database not initialized');
     detachRoom();
-    const clientId = getClientId();
-    roomRef = db.ref(`rooms/${roomCode}`);
-    const now = Date.now();
-    await roomRef.set({
-      hostId: clientId,
-      status: 'waiting',
-      createdAt: now,
-      lastActiveAt: now,
-      players: [{ id: clientId, name: '1P', nickname: nickname || '' }],
-    });
-    roomListener = (snap) => {
-      const data = snap.val();
-      if (data) onUpdate(data, clientId);
-    };
-    roomRef.on('value', roomListener);
-    return clientId;
+    const clientId = await ensureAuth();
+    const ts = firebase.database.ServerValue.TIMESTAMP;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const code = generateUtcRoomCode();
+      const candidateRef = db.ref(`rooms/${code}`);
+      const res = await candidateRef.transaction((current) => {
+        if (current && !isRoomExpired(current) && current.status !== 'closed') {
+          return; // abort collision
+        }
+        return {
+          hostId: clientId,
+          status: 'waiting',
+          hostLeft: false,
+          createdAt: ts,
+          lastActiveAt: ts,
+          players: [{ id: clientId, name: '1P', nickname: nickname || '' }],
+        };
+      });
+
+      if (res.committed) {
+        roomRef = candidateRef;
+        attachHostDisconnect(roomRef, clientId);
+        roomListener = (snap) => {
+          const data = snap.val();
+          if (data) onUpdate(data, clientId);
+        };
+        roomRef.on('value', roomListener);
+        return { roomCode: code, clientId };
+      }
+    }
+    throw new Error('Could not allocate room code');
   }
 
   async function updateHostNickname(roomCode, nickname) {
     if (!db || !roomCode) return;
-    await db.ref(`rooms/${roomCode}/players/0/nickname`).set(nickname || '');
+    await db.ref(`rooms/${roomCode}`).update({
+      'players/0/nickname': nickname || '',
+      lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+    });
   }
 
   async function joinRoom(roomCode, nickname, onUpdate) {
-    if (!db) throw new Error('Firebase Realtime Database가 초기화되지 않았습니다.');
+    if (!db) throw new Error('Firebase Realtime Database not initialized');
     detachRoom();
-    const clientId = getClientId();
+    const clientId = await ensureAuth();
     const targetRef = db.ref(`rooms/${roomCode}`);
-    const snap = await targetRef.once('value');
-    const data = snap.val();
 
-    if (!data) {
-      throw new Error('존재하지 않는 방 번호입니다.');
-    }
-
-    if (isRoomExpired(data)) {
-      await targetRef.remove();
-      throw new Error('시간이 지나 폐쇄된 방입니다.');
-    }
-
-    const players = Array.isArray(data.players) ? data.players.slice() : [];
-    let myIndex = players.findIndex((p) => p && p.id === clientId);
-
-    if (myIndex === -1) {
-      if (data.status !== 'waiting') {
-        throw new Error('이미 게임이 시작된 방입니다.');
+    let failKey = null;
+    const res = await targetRef.transaction((data) => {
+      if (!data || data.status === 'closed' || data.hostLeft) {
+        failKey = 'roomNotFound';
+        return;
       }
-      if (players.length >= 4) {
-        throw new Error('방 정원(4명)이 가득 찼습니다.');
+      if (isRoomExpired(data)) {
+        failKey = 'roomExpired';
+        return null; // remove expired room
       }
-      myIndex = players.length;
-      players.push({ id: clientId, name: `${myIndex + 1}P`, nickname: nickname || '' });
-      await targetRef.child('players').set(players);
-      await targetRef.child('lastActiveAt').set(Date.now());
-    } else if (nickname !== undefined) {
-      await targetRef.child(`players/${myIndex}/nickname`).set(nickname || '');
-      await targetRef.child('lastActiveAt').set(Date.now());
+      const players = Array.isArray(data.players) ? data.players.slice() : [];
+      let myIndex = players.findIndex((p) => p && p.id === clientId);
+
+      if (myIndex === -1) {
+        if (data.status !== 'waiting') {
+          failKey = 'roomStarted';
+          return;
+        }
+        if (players.length >= 4) {
+          failKey = 'roomFull';
+          return;
+        }
+        myIndex = players.length;
+        players.push({ id: clientId, name: `${myIndex + 1}P`, nickname: nickname || '' });
+      } else if (nickname !== undefined) {
+        players[myIndex] = { ...players[myIndex], nickname: nickname || '' };
+      }
+
+      return {
+        ...data,
+        players,
+        lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+      };
+    });
+
+    if (failKey) {
+      const err = new Error(failKey);
+      err.i18nKey = failKey;
+      throw err;
+    }
+    if (!res.committed) {
+      const err = new Error('roomNotFound');
+      err.i18nKey = 'roomNotFound';
+      throw err;
     }
 
     roomRef = targetRef;
@@ -116,43 +216,74 @@
       if (val) onUpdate(val, clientId);
     };
     roomRef.on('value', roomListener);
-    return { clientId, myIndex };
+    return { clientId };
   }
 
   async function addTestPlayer(roomCode) {
-    if (!db) return;
-    const targetRef = db.ref(`rooms/${roomCode}/players`);
-    const snap = await targetRef.once('value');
-    const players = Array.isArray(snap.val()) ? snap.val().slice() : [];
-    if (players.length >= 4) return;
-    const idx = players.length;
-    players.push({
-      id: 'test_' + Math.random().toString(36).slice(2, 8),
-      name: `${idx + 1}P`,
-      nickname: '',
+    if (!db || !roomCode) return;
+    await db.ref(`rooms/${roomCode}`).transaction((data) => {
+      if (!data || data.status !== 'waiting') return data;
+      const players = Array.isArray(data.players) ? data.players.slice() : [];
+      if (players.length >= 4) return data;
+      players.push({
+        id: 'test_' + Math.random().toString(36).slice(2, 8),
+        name: `${players.length + 1}P`,
+        nickname: '',
+      });
+      return {
+        ...data,
+        players,
+        lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+      };
     });
-    await targetRef.set(players);
   }
 
   async function kickPlayer(roomCode, playerIndex) {
-    if (!db) return;
-    const targetRef = db.ref(`rooms/${roomCode}/players`);
-    const snap = await targetRef.once('value');
-    const players = Array.isArray(snap.val()) ? snap.val().slice() : [];
-    if (playerIndex <= 0 || playerIndex >= players.length) return;
-    players.splice(playerIndex, 1);
-    const relabeled = players.map((p, idx) => ({
-      ...p,
-      name: `${idx + 1}P`,
-    }));
-    await targetRef.set(relabeled);
+    if (!db || !roomCode) return;
+    await db.ref(`rooms/${roomCode}`).transaction((data) => {
+      if (!data) return data;
+      const players = Array.isArray(data.players) ? data.players.slice() : [];
+      if (playerIndex <= 0 || playerIndex >= players.length) return data;
+      players.splice(playerIndex, 1);
+      const relabeled = players.map((p, idx) => ({ ...p, name: `${idx + 1}P` }));
+      return {
+        ...data,
+        players: relabeled,
+        lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+      };
+    });
+  }
+
+  async function leaveRoom(roomCode, isHost) {
+    if (!db || !roomCode) {
+      detachRoom();
+      return;
+    }
+    const clientId = await ensureAuth();
+    const targetRef = db.ref(`rooms/${roomCode}`);
+    detachRoom();
+    try {
+      if (isHost) {
+        await targetRef.update({ hostLeft: true, status: 'closed' });
+      } else {
+        await targetRef.transaction((data) => {
+          if (!data || data.status !== 'waiting') return data;
+          const players = Array.isArray(data.players) ? data.players.slice() : [];
+          const next = players
+            .filter((p) => p && p.id !== clientId)
+            .map((p, idx) => ({ ...p, name: `${idx + 1}P` }));
+          return { ...data, players: next };
+        });
+      }
+    } catch {}
   }
 
   async function startOnlineGame(roomCode, initialGameState) {
     if (!db) return;
     await db.ref(`rooms/${roomCode}`).update({
       status: 'playing',
-      lastActiveAt: Date.now(),
+      hostLeft: false,
+      lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
       game: initialGameState,
     });
   }
@@ -160,19 +291,20 @@
   async function syncGameState(roomCode, gameState) {
     if (!db) return;
     await db.ref(`rooms/${roomCode}`).update({
-      lastActiveAt: Date.now(),
+      lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
       game: gameState,
     });
   }
 
   root.RummiOnline = {
     isAvailable: () => Boolean(db),
-    getClientId,
+    ensureAuth,
     createRoom,
     updateHostNickname,
     joinRoom,
     addTestPlayer,
     kickPlayer,
+    leaveRoom,
     startOnlineGame,
     syncGameState,
     detachRoom,

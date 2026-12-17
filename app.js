@@ -2,6 +2,8 @@
   'use strict';
 
   const R = window.TrumiRules;
+  const I18N = window.TrumiI18n;
+  const t = (key, params) => I18N.t(key, params);
 
   const state = {
     playerCount: 2,
@@ -13,7 +15,6 @@
     turnSnapshot: null,
     turnHistory: [],
     selected: [], // [{ source: 'hand'|'board', groupIndex?: number, cardId: string }]
-    dragCardIds: [],
     handSortPrimary: 'rank',
     handSortRankDir: 'asc',
     handSortSuitDir: 'asc',
@@ -48,28 +49,31 @@
   const startOnlineGameBtn = document.getElementById('startOnlineGameBtn');
 
   const joinRoomModal = document.getElementById('joinRoomModal');
+  const closeJoinRoomBtn = document.getElementById('closeJoinRoomBtn');
   const joinNicknameInput = document.getElementById('joinNicknameInput');
   const cancelJoinBtn = document.getElementById('cancelJoinBtn');
   const joinRoomInput = document.getElementById('joinRoomInput');
   const joinRoomFeedbackEl = document.getElementById('joinRoomFeedback');
   const confirmJoinBtn = document.getElementById('confirmJoinBtn');
 
+  const hostLeftModal = document.getElementById('hostLeftModal');
+  const hostLeftExitBtn = document.getElementById('hostLeftExitBtn');
+
   const playersBarEl = document.getElementById('playersBar');
   const deckCountLabelEl = document.getElementById('deckCountLabel');
-  const infoBtn = document.getElementById('infoBtn');
-  const infoPopoverEl = document.getElementById('infoPopover');
+  const toastBannerEl = document.getElementById('toastBanner');
   const boardGroupsEl = document.getElementById('boardGroups');
   const turnWaitBadgeEl = document.getElementById('turnWaitBadge');
   const playGroupBtn = document.getElementById('playGroupBtn');
   const returnToHandBtn = document.getElementById('returnToHandBtn');
   const resetTurnBtn = document.getElementById('resetTurnBtn');
   const endTurnBtn = document.getElementById('endTurnBtn');
-  const menuToggleBtn = document.getElementById('menuToggleBtn');
-  const menuPanel = document.getElementById('menuPanel');
   const handAreaEl = document.querySelector('.hand-area');
   const handOwnerTitleEl = document.getElementById('handOwnerTitle');
   const handRegBadgeEl = document.getElementById('handRegBadge');
   const playerHandEl = document.getElementById('playerHand');
+  const menuToggleBtn = document.getElementById('menuToggleBtn');
+  const menuPanel = document.getElementById('menuPanel');
   const dosModeBtn = document.getElementById('dosModeBtn');
   const compactBtn = document.getElementById('compactBtn');
   const sortRankBtn = document.getElementById('sortRankBtn');
@@ -82,47 +86,88 @@
   const playAgainBtn = document.getElementById('playAgainBtn');
   const meldReasonPopupEl = document.getElementById('meldReasonPopup');
 
-  function cloneCards(cards) {
-    return cards.map((c) => ({ ...c }));
-  }
+  // Helpers
+  const cloneCards = (cards) => cards.map((c) => ({ ...c }));
+  const cloneBoard = (board) => board.map((g) => cloneCards(g));
 
-  function cloneBoard(board) {
-    return board.map((g) => cloneCards(g));
-  }
-
-  let lastInfoMessage = '';
-  let infoTimer = null;
+  let toastTimer = null;
   let reasonTimer = null;
 
-  function showBanner(msg, type = 'info') {
-    if (!msg) {
-      return;
-    }
-    lastInfoMessage = msg;
-    infoPopoverEl.textContent = msg;
-    infoBtn.classList.toggle('has-alert', type === 'error');
+  function showToast(msg, type = 'info') {
+    if (!msg) return;
+    toastBannerEl.textContent = msg;
+    toastBannerEl.className = `toast-banner ${type}`;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastBannerEl.classList.add('hidden');
+      toastTimer = null;
+    }, 3000);
   }
 
-  function startNewGame(playerCount, { online = false, roomCode = '', myIndex = 0 } = {}) {
-    state.isOnline = online;
-    state.onlineRoomCode = roomCode;
-    state.myPlayerIndex = myIndex;
-    state.playerCount = playerCount;
-    const deck = R.shuffleDeck(R.createDeck());
-    const startCards = playerCount === 4 ? 7 : 10;
+  function hideToast() {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    toastBannerEl.classList.add('hidden');
+  }
 
-    state.players = [];
-    for (let i = 0; i < playerCount; i++) {
-      const hand = deck.splice(0, startCards);
-      sortCardsList(hand);
-      state.players.push({
-        id: i + 1,
-        name: `${i + 1}P`,
-        hand,
-        registered: false,
-      });
+  function showReasonPopup(reason, anchorEl = null) {
+    if (!reason) return;
+    meldReasonPopupEl.textContent = reason;
+    meldReasonPopupEl.classList.remove('hidden');
+
+    if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      const popRect = meldReasonPopupEl.getBoundingClientRect();
+      let left = rect.left + rect.width / 2 - popRect.width / 2;
+      left = Math.max(8, Math.min(left, window.innerWidth - popRect.width - 8));
+      let top = rect.top - popRect.height - 8;
+      if (top < 8) top = rect.bottom + 8;
+      meldReasonPopupEl.style.left = `${left}px`;
+      meldReasonPopupEl.style.top = `${top}px`;
     }
 
+    if (reasonTimer) clearTimeout(reasonTimer);
+    reasonTimer = setTimeout(hideReasonPopup, 3000);
+  }
+
+  function hideReasonPopup() {
+    if (reasonTimer) {
+      clearTimeout(reasonTimer);
+      reasonTimer = null;
+    }
+    meldReasonPopupEl.classList.add('hidden');
+    meldReasonPopupEl.textContent = '';
+  }
+
+  function dealPlayers(playerSpecs) {
+    const deck = R.shuffleDeck(R.createDeck());
+    const startCards = playerSpecs.length === 4 ? 7 : 10;
+    const players = playerSpecs.map((spec, i) => {
+      const hand = deck.splice(0, startCards);
+      sortCardsList(hand);
+      return {
+        id: i + 1,
+        name: `${i + 1}P`,
+        nickname: (spec && spec.nickname) || '',
+        hand,
+        registered: false,
+      };
+    });
+    return { deck, players, startCards };
+  }
+
+  function startNewGame(playerCount) {
+    state.isOnline = false;
+    state.onlineRoomCode = '';
+    state.myPlayerIndex = 0;
+    state.playerCount = playerCount;
+
+    const specs = Array.from({ length: playerCount }, () => ({ nickname: '' }));
+    const { deck, players, startCards } = dealPlayers(specs);
+
+    state.players = players;
     state.deck = deck;
     state.board = [];
     state.currentPlayerIndex = 0;
@@ -131,9 +176,14 @@
     state.gameOver = false;
 
     winModal.classList.add('hidden');
+    hostLeftModal.classList.add('hidden');
     saveTurnSnapshot();
-    showBanner(`${playerCount}인 시작 (${startCards}장)`, 'info');
     render();
+    showToast(t('gameStartLog', { n: playerCount, cards: startCards }), 'info');
+  }
+
+  function getCurrentPlayer() {
+    return state.players[state.currentPlayerIndex];
   }
 
   function isMyTurn() {
@@ -154,9 +204,6 @@
       board: cloneBoard(state.board),
       hand: cloneCards(player.hand),
       initialHandIds: new Set(player.hand.map((c) => c.id)),
-      initialBoardGroupKeys: new Set(
-        state.board.filter((g) => g.length > 0).map((g) => g.map((c) => c.id).sort().join(','))
-      ),
     };
   }
 
@@ -168,34 +215,41 @@
     });
   }
 
-  function getCurrentPlayer() {
-    return state.players[state.currentPlayerIndex];
-  }
-
   function isSelected(source, cardId) {
     return state.selected.some((s) => s.source === source && s.cardId === cardId);
   }
 
+  function isFromTurnHand(cardId) {
+    return Boolean(state.turnSnapshot && state.turnSnapshot.initialHandIds.has(cardId));
+  }
+
+  // Zero-rebuild card selection toggle
   function toggleSelect(source, cardId, groupIndex = null) {
     if (state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
 
-    if (source === 'board' && !player.registered) {
-      const playedThisTurn = state.turnSnapshot.initialHandIds.has(cardId);
-      if (!playedThisTurn) {
-        showBanner('첫 등록 전에는 기존 바닥에 있던 카드를 옮길 수 없습니다.', 'error');
-        return;
-      }
+    if (source === 'board' && !player.registered && !isFromTurnHand(cardId)) {
+      showToast(t('errBoardLocked'), 'error');
+      return;
     }
 
     const idx = state.selected.findIndex((s) => s.cardId === cardId);
-    if (idx !== -1) {
-      state.selected.splice(idx, 1);
-    } else {
+    const nowSelected = idx === -1;
+    if (nowSelected) {
       state.selected.push({ source, groupIndex, cardId });
+    } else {
+      state.selected.splice(idx, 1);
     }
-    showBanner(null);
-    render();
+
+    const cardEl = document.querySelector(`.card[data-card-id="${cardId}"]`);
+    if (cardEl) {
+      cardEl.classList.toggle('selected', nowSelected);
+    }
+    const hasSel = state.selected.length > 0;
+    boardGroupsEl.querySelectorAll('.meld-group').forEach((g) => {
+      g.classList.toggle('tap-target', hasSel);
+    });
+    renderActionBar();
   }
 
   function extractCardsByIds(cardIds, targetGroup = null) {
@@ -203,28 +257,20 @@
     const extracted = [];
     const idSet = new Set(cardIds);
 
-    // From hand
     const remainingHand = [];
     for (const c of player.hand) {
-      if (idSet.has(c.id)) {
-        extracted.push(c);
-      } else {
-        remainingHand.push(c);
-      }
+      if (idSet.has(c.id)) extracted.push(c);
+      else remainingHand.push(c);
     }
     player.hand = remainingHand;
 
-    // From board
     const newBoard = [];
     let updatedTargetGroup = null;
     for (const group of state.board) {
       const rem = [];
       for (const c of group) {
-        if (idSet.has(c.id)) {
-          extracted.push(c);
-        } else {
-          rem.push(c);
-        }
+        if (idSet.has(c.id)) extracted.push(c);
+        else rem.push(c);
       }
       if (group === targetGroup) {
         updatedTargetGroup = rem;
@@ -236,12 +282,11 @@
     }
     state.board = newBoard;
     state.selected = [];
-    state.dragCardIds = [];
     return { extracted, updatedTargetGroup };
   }
 
   function moveIdsToNewGroup(cardIds) {
-    if (!cardIds || cardIds.length === 0 || state.gameOver) return;
+    if (!cardIds || cardIds.length === 0 || state.gameOver || !isMyTurn()) return;
     pushTurnHistory();
     const { extracted } = extractCardsByIds(cardIds);
     if (extracted.length === 0) {
@@ -250,22 +295,19 @@
     }
     sortGroupCards(extracted);
     state.board.push(extracted);
-    showBanner(null);
     render();
   }
 
   function moveIdsToGroup(cardIds, targetGroupIndex) {
-    if (!cardIds || cardIds.length === 0 || state.gameOver) return;
+    if (!cardIds || cardIds.length === 0 || state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
     const targetGroup = state.board[targetGroupIndex];
     if (!targetGroup) return;
 
     if (!player.registered) {
-      const hasInitialBoardCard = targetGroup.some(
-        (c) => !state.turnSnapshot.initialHandIds.has(c.id)
-      );
+      const hasInitialBoardCard = targetGroup.some((c) => !isFromTurnHand(c.id));
       if (hasInitialBoardCard) {
-        showBanner('첫 등록 전에는 기존 바닥 그룹에 카드를 추가할 수 없습니다.', 'error');
+        showToast(t('errBeforeRegBoard'), 'error');
         return;
       }
     }
@@ -284,15 +326,13 @@
       state.board.push(extracted);
     }
     state.board = state.board.filter((g) => g.length > 0);
-    showBanner(null);
     render();
   }
 
   function returnIdsToHand(cardIds) {
-    if (!cardIds || cardIds.length === 0 || state.gameOver) return;
-    const allReturnable = cardIds.every((id) => state.turnSnapshot.initialHandIds.has(id));
-    if (!allReturnable) {
-      showBanner('이번 턴에 손패에서 낸 카드만 손패로 되돌릴 수 있습니다.', 'error');
+    if (!cardIds || cardIds.length === 0 || state.gameOver || !isMyTurn()) return;
+    if (!cardIds.every(isFromTurnHand)) {
+      showToast(t('errNoBoardTake'), 'error');
       return;
     }
     pushTurnHistory();
@@ -304,7 +344,6 @@
     const hand = getCurrentPlayer().hand;
     hand.push(...extracted);
     sortCardsList(hand);
-    showBanner(null);
     render();
   }
 
@@ -312,32 +351,49 @@
     moveIdsToNewGroup(state.selected.map((s) => s.cardId));
   }
 
-  function handleReturnToHand() {
-    if (state.gameOver || state.turnHistory.length === 0) return;
+  function handleUndo() {
+    if (state.gameOver || state.turnHistory.length === 0 || !isMyTurn()) return;
     const prev = state.turnHistory.pop();
     const player = getCurrentPlayer();
     state.board = prev.board;
     player.hand = prev.hand;
     state.selected = [];
-    showBanner(null);
     render();
   }
 
   function handleResetTurn() {
-    if (state.gameOver) return;
+    if (state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
     state.board = cloneBoard(state.turnSnapshot.board);
     player.hand = cloneCards(state.turnSnapshot.hand);
     state.turnHistory = [];
     state.selected = [];
-    showBanner(`${player.name} Reset`, 'info');
     render();
+    showToast(t('resetLog', { name: formatPlayerLabel(player) }), 'info');
   }
 
-  function handleDrawAndPass(prefixReason = null) {
-    if (state.gameOver) return;
+  function formatPlayerLabel(player) {
+    if (!player) return '';
+    return player.nickname ? `${player.name}[${player.nickname}]` : player.name;
+  }
+
+  function formatGroupShort(group) {
+    const ev = R.evaluateMeld(group);
+    if (!ev.valid) return '?';
+    if (ev.isRoyalStraightFlush) return t('meld_royal');
+
+    const nonJoker = group.find((c) => !c.isJoker);
+    const rankStr = nonJoker ? R.rankLabel(nonJoker.rank) : 'JK';
+    const typeName = t(`meld_${ev.type}`);
+    if (ev.type === 'two_card' || ev.type === 'three_card' || ev.type === 'four_card') {
+      return `${rankStr} ${typeName}`;
+    }
+    return typeName;
+  }
+
+  function handleDrawAndPass() {
+    if (state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
-    // Revert any uncommitted board changes first
     state.board = cloneBoard(state.turnSnapshot.board);
     player.hand = cloneCards(state.turnSnapshot.hand);
     state.selected = [];
@@ -349,55 +405,27 @@
     }
 
     const pLabel = formatPlayerLabel(player);
-    const msg = prefixReason ? `${prefixReason} (${pLabel} Pass)` : `${pLabel} Pass`;
-    advanceTurn(msg, prefixReason ? 'error' : 'info');
+    const msgParams = { name: pLabel };
+    advanceTurn('passLog', msgParams, 'info');
     if (state.isOnline) {
-      pushOnlineGameState(msg, prefixReason ? 'error' : 'info', null);
+      pushOnlineGameState('passLog', msgParams, 'info', null);
     }
   }
 
-  function formatGroupShort(group) {
-    const ev = R.evaluateMeld(group);
-    if (!ev.valid) return '?';
-    if (ev.isRoyalStraightFlush) return 'Royal-SF';
-
-    const nonJoker = group.find((c) => !c.isJoker);
-    const rankStr = nonJoker ? R.rankLabel(nonJoker.rank) : 'JK';
-
-    switch (ev.type) {
-      case 'two_card':
-        return `${rankStr} 2 Card`;
-      case 'three_card':
-        return `${rankStr} 3 Card`;
-      case 'four_card':
-        return `${rankStr} 4 Card`;
-      case 'short_straight':
-        return 'S-Straight';
-      case 'long_straight':
-        return 'L-Straight';
-      case 'full_house':
-        return 'Full House';
-      default:
-        return ev.name;
+  function translateRuleError(res) {
+    if (!res.errorKey) return res.error || '';
+    if (res.errorKey === 'errInvalidGroup' && res.errorParams) {
+      const inner = res.errorParams.reasonKey ? t(res.errorParams.reasonKey) : res.errorParams.reason;
+      return t('errInvalidGroup', { idx: res.errorParams.idx, reason: inner });
     }
-  }
-
-  function updateWinModalReplayBtn() {
-    if (state.isOnline && !isRoomHost) {
-      playAgainBtn.disabled = true;
-      playAgainBtn.textContent = 'Waiting . . .';
-    } else {
-      playAgainBtn.disabled = false;
-      playAgainBtn.textContent = 'REPLAY';
-    }
+    return t(res.errorKey, res.errorParams);
   }
 
   function handleEndTurn() {
-    if (state.gameOver) return;
+    if (state.gameOver || !isMyTurn()) return;
     const player = getCurrentPlayer();
     const playedCount = state.turnSnapshot.initialHandIds.size - player.hand.length;
 
-    // If no card was played from hand, draw 1 card and pass turn
     if (playedCount <= 0) {
       handleDrawAndPass();
       return;
@@ -412,7 +440,7 @@
     });
 
     if (!result.valid) {
-      handleDrawAndPass(result.error);
+      showToast(translateRuleError(result), 'error');
       return;
     }
 
@@ -425,55 +453,39 @@
     if (result.winType) {
       state.gameOver = true;
       render();
-      const winTitle =
-        result.winType === 'royal_straight_flush'
-          ? `${pLabel} 로열 스트레이트 플러시 승리! (총 ${state.turnCount}턴)`
-          : `${pLabel} 승리! (총 ${state.turnCount}턴)`;
-      winTitleEl.textContent = winTitle;
+      const winKey = result.winType === 'royal_straight_flush' ? 'winRoyal' : 'winNormal';
+      const winParams = { name: pLabel, turns: state.turnCount };
+      winTitleEl.textContent = t(winKey, winParams);
       updateWinModalReplayBtn();
       winModal.classList.remove('hidden');
       if (state.isOnline) {
-        pushOnlineGameState(winTitle, 'success', {
+        pushOnlineGameState(winKey, winParams, 'success', {
           winnerName: pLabel,
           winType: result.winType,
           turnCount: state.turnCount,
-          title: winTitle,
+          winKey,
+          winParams,
         });
       }
       return;
     }
 
-    const touchedGroups = state.board.filter((g) =>
-      g.some((c) => state.turnSnapshot.initialHandIds.has(c.id))
-    );
+    const touchedGroups = state.board.filter((g) => g.some((c) => isFromTurnHand(c.id)));
     const summary = touchedGroups.map(formatGroupShort).join(' / ');
-    const actionLabel = wasRegistered ? 'Play' : '등록';
-    const msg = summary ? `${pLabel} ${actionLabel} (${summary})` : `${pLabel} ${actionLabel}`;
-    advanceTurn(msg);
+    const msgKey = wasRegistered ? 'playLog' : 'regLog';
+    const msgParams = { name: pLabel, summary };
+    advanceTurn(msgKey, msgParams, 'success');
     if (state.isOnline) {
-      pushOnlineGameState(msg, 'success', null);
+      pushOnlineGameState(msgKey, msgParams, 'success', null);
     }
   }
 
-  function openInfoPopover() {
-    if (!lastInfoMessage) return;
-    infoPopoverEl.textContent = lastInfoMessage;
-    infoPopoverEl.classList.remove('hidden');
-    infoBtn.classList.remove('has-alert');
-    if (infoTimer) clearTimeout(infoTimer);
-    infoTimer = setTimeout(() => {
-      infoPopoverEl.classList.add('hidden');
-      infoTimer = null;
-    }, 3000);
-  }
-
-  function advanceTurn(message, bannerType = 'success') {
+  function advanceTurn(msgKey, msgParams, toastType = 'success') {
     state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
     state.turnCount += 1;
     saveTurnSnapshot();
-    showBanner(message, bannerType);
     render();
-    openInfoPopover();
+    showToast(t(msgKey, msgParams), toastType);
   }
 
   function sortCardsList(
@@ -490,55 +502,22 @@
       if (a.isJoker && b.isJoker) return 0;
       const rDiff = (a.rank - b.rank) * rMult;
       const sDiff = (R.SUITS.indexOf(a.suit) - R.SUITS.indexOf(b.suit)) * sMult;
-      if (primary === 'rank') {
-        return rDiff !== 0 ? rDiff : sDiff;
-      } else {
-        return sDiff !== 0 ? sDiff : rDiff;
-      }
+      return primary === 'rank' ? (rDiff !== 0 ? rDiff : sDiff) : sDiff !== 0 ? sDiff : rDiff;
     });
   }
 
   function sortGroupCards(group) {
     if (!group || group.length <= 1) return;
     const evalRes = R.evaluateMeld(group);
-    if (evalRes.valid && (evalRes.type === 'short_straight' || evalRes.type === 'long_straight')) {
-      const len = group.length;
-      const nonJokers = group.filter((c) => !c.isJoker);
-      const jokers = group.filter((c) => c.isJoker);
-      // Find highest-scoring valid window [start, start + len - 1]
-      for (let start = 14 - len + 1; start >= 1; start--) {
-        const end = start + len - 1;
-        const posMap = new Map();
-        let ok = true;
-        for (const c of nonJokers) {
-          if (c.rank === 1) {
-            if (14 >= start && 14 <= end && !posMap.has(14)) posMap.set(14, c);
-            else if (1 >= start && 1 <= end && !posMap.has(1)) posMap.set(1, c);
-            else { ok = false; break; }
-          } else if (c.rank >= start && c.rank <= end && !posMap.has(c.rank)) {
-            posMap.set(c.rank, c);
-          } else { ok = false; break; }
-        }
-        if (ok && posMap.size + jokers.length === len) {
-          const ordered = [];
-          let jIdx = 0;
-          for (let r = start; r <= end; r++) {
-            if (posMap.has(r)) ordered.push(posMap.get(r));
-            else ordered.push(jokers[jIdx++]);
-          }
-          group.splice(0, group.length, ...ordered);
-          return;
-        }
+    if (evalRes.valid && Array.isArray(evalRes.orderedIds)) {
+      const byId = new Map(group.map((c) => [c.id, c]));
+      const ordered = evalRes.orderedIds.map((id) => byId.get(id)).filter(Boolean);
+      if (ordered.length === group.length) {
+        group.splice(0, group.length, ...ordered);
+        return;
       }
     }
     sortCardsList(group, 'rank', 'asc', 'asc');
-  }
-
-  function sortGroup(groupIndex) {
-    const group = state.board[groupIndex];
-    if (!group) return;
-    sortGroupCards(group);
-    render();
   }
 
   function sortHand(mode) {
@@ -551,42 +530,24 @@
     } else {
       state.handSortPrimary = mode;
     }
-    sortCardsList(getCurrentPlayer().hand);
-    render();
+    const viewer = getViewingPlayer();
+    if (viewer) sortCardsList(viewer.hand);
+    renderSortButtons();
+    renderHand();
   }
 
-  function renderSortButtons() {
-    const rankArrow = state.handSortRankDir === 'desc' ? '▼' : '▲';
-    const suitArrow = state.handSortSuitDir === 'desc' ? '▼' : '▲';
-    sortRankBtn.textContent = `# ${rankArrow}`;
-    sortSuitBtn.textContent = `♠ ${suitArrow}`;
-
-    if (state.handSortPrimary === 'rank') {
-      sortRankBtn.className = 'btn btn-sm btn-sort-active';
-      sortSuitBtn.className = 'btn btn-sm btn-outline';
-    } else {
-      sortRankBtn.className = 'btn btn-sm btn-outline';
-      sortSuitBtn.className = 'btn btn-sm btn-sort-active';
-    }
-  }
-
-  function createCardElement(card, { source, groupIndex = null, mini = false } = {}) {
+  function createCardElement(card, { source = null, groupIndex = null } = {}) {
     const el = document.createElement('div');
     const suitClass = card.isJoker ? 'suit-JOKER' : `suit-${card.suit}`;
     el.className = `card ${suitClass}`;
-    if (mini) el.classList.add('mini');
 
-    if (!mini && source && isSelected(source, card.id)) {
-      el.classList.add('selected');
-    }
-
-    if (
-      !mini &&
-      source === 'board' &&
-      state.turnSnapshot &&
-      state.turnSnapshot.initialHandIds.has(card.id)
-    ) {
-      el.classList.add('from-hand-this-turn');
+    if (source) {
+      el.dataset.cardId = card.id;
+      el.dataset.source = source;
+      if (groupIndex !== null) el.dataset.groupIndex = String(groupIndex);
+      if (isSelected(source, card.id)) el.classList.add('selected');
+      if (source === 'board' && isFromTurnHand(card.id)) el.classList.add('from-hand-this-turn');
+      if (!state.gameOver && isMyTurn()) el.draggable = true;
     }
 
     const top = document.createElement('div');
@@ -604,53 +565,54 @@
     el.appendChild(top);
     el.appendChild(center);
     el.appendChild(bottom);
+    return el;
+  }
 
-    if (!mini && source) {
-      el.addEventListener('click', () => toggleSelect(source, card.id, groupIndex));
-
-      if (!state.gameOver && isMyTurn()) {
-        el.draggable = true;
-        el.addEventListener('dragstart', (e) => {
-          const player = getCurrentPlayer();
-          if (
-            source === 'board' &&
-            !player.registered &&
-            !state.turnSnapshot.initialHandIds.has(card.id)
-          ) {
-            e.preventDefault();
-            showBanner('첫 등록 전에는 기존 바닥에 있던 카드를 옮길 수 없습니다.', 'error');
-            return;
-          }
-          // If dragging one of the selected cards, drag all selected cards together
-          if (isSelected(source, card.id) && state.selected.length > 1) {
-            state.dragCardIds = state.selected.map((s) => s.cardId);
-          } else {
-            state.dragCardIds = [card.id];
-          }
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', card.id);
-        });
-        el.addEventListener('dragend', () => {
-          state.dragCardIds = [];
-          document.querySelectorAll('.drag-over').forEach((node) => {
-            node.classList.remove('drag-over');
-          });
-        });
-
-        // Touch drag & drop for mobile / DevTools mobile mode
-        el.addEventListener(
-          'touchstart',
-          (e) => {
-            if (!e.touches || e.touches.length !== 1 || state.gameOver) return;
-            const t = e.touches[0];
-            startTouchDragCandidate(el, source, card.id, t.clientX, t.clientY);
-          },
-          { passive: true }
-        );
+  function getFirstRegContext() {
+    const player = getCurrentPlayer();
+    if (!player || player.registered) return { totalNewScore: 0, allNewValid: true, isLowFirstReg: false };
+    let totalNewScore = 0;
+    let hasNewGroup = false;
+    let allNewValid = true;
+    for (const g of state.board) {
+      if (g.some((c) => isFromTurnHand(c.id))) {
+        hasNewGroup = true;
+        const ev = R.evaluateMeld(g);
+        if (!ev.valid || !ev.canFirstRegister) {
+          allNewValid = false;
+        } else {
+          totalNewScore += ev.score;
+        }
       }
     }
+    return {
+      totalNewScore,
+      hasNewGroup,
+      allNewValid,
+      isLowFirstReg: hasNewGroup && allNewValid && totalNewScore < 12,
+    };
+  }
 
-    return el;
+  function getGroupBoardStatus(group, player, firstRegCtx) {
+    const evalRes = R.evaluateMeld(group);
+    if (!evalRes.valid) {
+      const reason = evalRes.reasonKey ? t(evalRes.reasonKey, evalRes.reasonParams) : evalRes.reason;
+      return { isRed: true, evalRes, reason };
+    }
+    const playedThisTurn = group.some((c) => isFromTurnHand(c.id));
+    if (!player.registered && playedThisTurn) {
+      if (!evalRes.canFirstRegister) {
+        return { isRed: true, evalRes, reason: t('errFirstRegTwoCard') };
+      }
+      if (firstRegCtx && firstRegCtx.isLowFirstReg) {
+        return {
+          isRed: true,
+          evalRes,
+          reason: t('errFirstRegPoints', { pts: firstRegCtx.totalNewScore }),
+        };
+      }
+    }
+    return { isRed: false, evalRes, reason: null };
   }
 
   function renderPlayersBar() {
@@ -661,115 +623,68 @@
       const activeClass = idx === state.currentPlayerIndex ? 'active' : '';
       pill.className = `player-pill ${regClass} ${activeClass}`.trim();
 
+      const dot = document.createElement('span');
+      dot.className = 'player-dot';
+
       const nameEl = document.createElement('strong');
       nameEl.textContent = p.name;
 
       const countEl = document.createElement('span');
-      countEl.textContent = `${p.hand.length}장`;
+      countEl.textContent = String(p.hand.length);
 
+      pill.appendChild(dot);
       pill.appendChild(nameEl);
       pill.appendChild(countEl);
       playersBarEl.appendChild(pill);
     });
 
-    deckCountLabelEl.textContent = `( 남은 카드 : ${state.deck.length} 장 )`;
-  }
-
-  function getGroupBoardStatus(group, player) {
-    const evalRes = R.evaluateMeld(group);
-    if (!evalRes.valid) {
-      return { isRed: true, evalRes, reason: evalRes.reason };
-    }
-    if (!player.registered) {
-      const playedThisTurn = group.some((c) => state.turnSnapshot.initialHandIds.has(c.id));
-      if (playedThisTurn && !evalRes.canFirstRegister) {
-        return {
-          isRed: true,
-          evalRes,
-          reason: `첫 등록 시에는 ${evalRes.name}을(를) 사용할 수 없습니다.`,
-        };
-      }
-    }
-    return { isRed: false, evalRes, reason: null };
-  }
-
-  function showReasonPopup(reason, anchorEl = null) {
-    if (!reason) return;
-    meldReasonPopupEl.textContent = reason;
-    meldReasonPopupEl.classList.remove('hidden');
-
-    if (anchorEl) {
-      const rect = anchorEl.getBoundingClientRect();
-      const popRect = meldReasonPopupEl.getBoundingClientRect();
-      let left = rect.left + rect.width / 2 - popRect.width / 2;
-      left = Math.max(8, Math.min(left, window.innerWidth - popRect.width - 8));
-      let top = rect.top - popRect.height - 8;
-      if (top < 8) {
-        top = rect.bottom + 8;
-      }
-      meldReasonPopupEl.style.left = `${left}px`;
-      meldReasonPopupEl.style.top = `${top}px`;
-    }
-
-    if (reasonTimer) clearTimeout(reasonTimer);
-    reasonTimer = setTimeout(hideReasonPopup, 3000);
-  }
-
-  function hideReasonPopup() {
-    if (reasonTimer) {
-      clearTimeout(reasonTimer);
-      reasonTimer = null;
-    }
-    meldReasonPopupEl.classList.add('hidden');
-    meldReasonPopupEl.textContent = '';
+    deckCountLabelEl.textContent = t('deckCount', { n: state.deck.length });
   }
 
   function renderBoard() {
+    const prevScroll = boardGroupsEl.scrollTop;
     boardGroupsEl.innerHTML = '';
-    if (state.board.length === 0) {
-      return;
-    }
+    if (state.board.length === 0) return;
 
     const player = getCurrentPlayer();
+    const firstRegCtx = getFirstRegContext();
+    const hasSel = state.selected.length > 0;
+
     state.board.forEach((group, gIdx) => {
-      const { isRed, evalRes, reason } = getGroupBoardStatus(group, player);
+      const { isRed, evalRes, reason } = getGroupBoardStatus(group, player, firstRegCtx);
       const groupEl = document.createElement('div');
       groupEl.className = 'meld-group';
       groupEl.dataset.groupIndex = String(gIdx);
       if (isRed) groupEl.classList.add('invalid');
       if (evalRes.isRoyalStraightFlush) groupEl.classList.add('royal');
+      if (hasSel) groupEl.classList.add('tap-target');
 
-      const header = document.createElement('div');
-      header.className = 'meld-group-header';
+      const playedThisTurn = group.some((c) => isFromTurnHand(c.id));
+      const showHeader = !evalRes.valid ? false : !player.registered && playedThisTurn;
 
-      const badge = document.createElement('span');
-      const isCornerAlert = !evalRes.valid;
-      const playedThisTurn = group.some((c) => state.turnSnapshot.initialHandIds.has(c.id));
-      const showScore = !player.registered && playedThisTurn;
-      const meldLabel = showScore ? `${evalRes.name} · ${evalRes.score}점` : evalRes.name;
-
-      if (evalRes.isRoyalStraightFlush) {
-        badge.className = 'badge badge-royal';
-        badge.textContent = `${evalRes.name} (즉시 승리!)`;
-      } else if (isRed && evalRes.valid) {
-        badge.className = 'badge badge-bad';
-        badge.textContent = meldLabel;
-      } else if (evalRes.valid) {
-        badge.className = `badge ${evalRes.canFirstRegister ? 'badge-ok' : 'badge-info'}`;
-        badge.textContent = meldLabel;
-      } else {
+      if (!evalRes.valid) {
+        const badge = document.createElement('span');
         badge.className = 'badge badge-bad badge-corner-alert';
         badge.textContent = '!';
-        badge.title = reason || '';
-      }
-
-      if (isCornerAlert) {
+        badge.dataset.reason = reason || '';
         groupEl.appendChild(badge);
-      } else {
-        const actions = document.createElement('div');
-        actions.className = 'meld-group-actions';
+      } else if (showHeader || evalRes.isRoyalStraightFlush) {
+        const header = document.createElement('div');
+        header.className = 'meld-group-header';
+        const badge = document.createElement('span');
+        const meldName = evalRes.isRoyalStraightFlush ? t('meld_royal') : t(`meld_${evalRes.type}`);
+        if (evalRes.isRoyalStraightFlush) {
+          badge.className = 'badge badge-royal';
+          badge.textContent = meldName;
+        } else if (isRed) {
+          badge.className = 'badge badge-bad';
+          badge.textContent = `${meldName} · ${evalRes.score}`;
+          badge.dataset.reason = reason || '';
+        } else {
+          badge.className = 'badge badge-ok';
+          badge.textContent = `${meldName} · ${evalRes.score}`;
+        }
         header.appendChild(badge);
-        header.appendChild(actions);
         groupEl.appendChild(header);
       }
 
@@ -780,51 +695,10 @@
       });
 
       groupEl.appendChild(cardsWrap);
-
-      // Tap group header to add selected cards (handy on mobile where drag-drop isn't native)
-      header.addEventListener('click', () => {
-        if (state.selected.length > 0 && !state.gameOver && isMyTurn()) {
-          moveIdsToGroup(
-            state.selected.map((s) => s.cardId),
-            gIdx
-          );
-        }
-      });
-
-      groupEl.addEventListener('dragover', (e) => {
-        if (state.dragCardIds.length === 0 || state.gameOver) return;
-        e.preventDefault();
-        e.stopPropagation();
-        groupEl.classList.add('drag-over');
-      });
-      groupEl.addEventListener('dragleave', () => {
-        groupEl.classList.remove('drag-over');
-      });
-      groupEl.addEventListener('drop', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        groupEl.classList.remove('drag-over');
-        if (state.dragCardIds.length > 0) {
-          moveIdsToGroup(state.dragCardIds.slice(), gIdx);
-        }
-      });
-
-      if (isRed && reason) {
-        badge.style.cursor = 'pointer';
-        badge.addEventListener('click', (e) => {
-          e.stopPropagation();
-          showReasonPopup(reason, groupEl);
-        });
-        groupEl.addEventListener('click', (e) => {
-          if (state.selected.length > 0) return;
-          if (e.target.closest('.card')) return;
-          e.stopPropagation();
-          showReasonPopup(reason, groupEl);
-        });
-      }
-
       boardGroupsEl.appendChild(groupEl);
     });
+
+    boardGroupsEl.scrollTop = prevScroll;
   }
 
   function renderActionBar() {
@@ -834,30 +708,46 @@
     returnToHandBtn.disabled = state.turnHistory.length === 0 || state.gameOver || !myTurn;
 
     const player = getCurrentPlayer();
-    const hasRedGroup = state.board.some((g) => getGroupBoardStatus(g, player).isRed);
+    const firstRegCtx = getFirstRegContext();
+    const hasRedGroup = state.board.some((g) => getGroupBoardStatus(g, player, firstRegCtx).isRed);
+    const playedCount =
+      state.turnSnapshot && player ? state.turnSnapshot.initialHandIds.size - player.hand.length : 0;
 
-    endTurnBtn.textContent = 'PASS';
+    endTurnBtn.textContent = playedCount > 0 ? t('actionDone') : t('actionPass');
     endTurnBtn.className = 'btn btn-success';
     endTurnBtn.disabled = state.gameOver || hasRedGroup || !myTurn;
     resetTurnBtn.disabled = state.gameOver || !myTurn;
   }
 
-  function formatPlayerLabel(player) {
-    if (!player) return '';
-    return player.nickname ? `${player.name}[${player.nickname}]` : player.name;
+  function renderSortButtons() {
+    const rankArrow = state.handSortRankDir === 'desc' ? '▼' : '▲';
+    const suitArrow = state.handSortSuitDir === 'desc' ? '▼' : '▲';
+    sortRankBtn.textContent = `# ${rankArrow}`;
+    sortSuitBtn.textContent = `♠ ${suitArrow}`;
+
+    sortRankBtn.className =
+      state.handSortPrimary === 'rank' ? 'btn btn-sm btn-sort-active' : 'btn btn-sm btn-outline';
+    sortSuitBtn.className =
+      state.handSortPrimary === 'suit' ? 'btn btn-sm btn-sort-active' : 'btn btn-sm btn-outline';
   }
 
   function renderHand() {
     const player = getViewingPlayer();
     if (!player) return;
     const label = formatPlayerLabel(player);
-    handOwnerTitleEl.textContent = state.isOnline && !isMyTurn() ? `${label} (Wait)` : label;
+    handOwnerTitleEl.textContent =
+      state.isOnline && !isMyTurn() ? `${label} ${t('waitingSuffix')}` : label;
+
     if (player.registered) {
       handRegBadgeEl.className = 'badge hidden';
       handRegBadgeEl.textContent = '';
     } else {
+      const ctx = getFirstRegContext();
       handRegBadgeEl.className = 'badge badge-wait';
-      handRegBadgeEl.textContent = '미등록';
+      handRegBadgeEl.textContent =
+        ctx.hasNewGroup && isMyTurn()
+          ? t('unregisteredPts', { pts: ctx.totalNewScore })
+          : t('unregistered');
     }
 
     playerHandEl.innerHTML = '';
@@ -875,49 +765,120 @@
 
     if (state.isOnline && !isMyTurn() && !state.gameOver) {
       const active = getCurrentPlayer();
-      const nick = active && active.nickname ? `[${active.nickname}]` : '';
-      turnWaitBadgeEl.textContent = `${active ? active.name : ''}${nick}\n플레이 중 . .`;
+      turnWaitBadgeEl.textContent = t('playingTurn', { name: formatPlayerLabel(active) });
       turnWaitBadgeEl.classList.remove('hidden');
     } else {
       turnWaitBadgeEl.classList.add('hidden');
     }
   }
 
-  // Hamburger menu
-  menuToggleBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    menuPanel.classList.toggle('hidden');
-  });
+  // Delegated click handlers for Board & Hand (Tap-to-add & Select)
+  boardGroupsEl.addEventListener('click', (e) => {
+    if (state.gameOver || !isMyTurn()) return;
+    const alertBadge = e.target.closest('.badge-bad');
+    if (alertBadge && alertBadge.dataset.reason) {
+      e.stopPropagation();
+      showReasonPopup(alertBadge.dataset.reason, alertBadge.closest('.meld-group') || alertBadge);
+      return;
+    }
 
-  infoBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!lastInfoMessage) return;
-    if (infoPopoverEl.classList.contains('hidden')) {
-      openInfoPopover();
-    } else {
-      infoPopoverEl.classList.add('hidden');
-      if (infoTimer) {
-        clearTimeout(infoTimer);
-        infoTimer = null;
+    const groupEl = e.target.closest('.meld-group');
+    if (state.selected.length > 0) {
+      if (groupEl && groupEl.dataset.groupIndex !== undefined) {
+        moveIdsToGroup(
+          state.selected.map((s) => s.cardId),
+          Number(groupEl.dataset.groupIndex)
+        );
+      } else {
+        moveIdsToNewGroup(state.selected.map((s) => s.cardId));
+      }
+      return;
+    }
+
+    const cardEl = e.target.closest('.card[data-card-id]');
+    if (cardEl) {
+      toggleSelect('board', cardEl.dataset.cardId, Number(cardEl.dataset.groupIndex));
+      return;
+    }
+
+    if (groupEl && groupEl.classList.contains('invalid')) {
+      const badge = groupEl.querySelector('.badge-bad');
+      if (badge && badge.dataset.reason) {
+        e.stopPropagation();
+        showReasonPopup(badge.dataset.reason, groupEl);
       }
     }
   });
 
+  playerHandEl.addEventListener('click', (e) => {
+    const cardEl = e.target.closest('.card[data-card-id]');
+    if (!cardEl) return;
+    toggleSelect('hand', cardEl.dataset.cardId);
+  });
+
+  // Initialize Drag & Drop module
+  if (window.RummiDnd) {
+    window.RummiDnd.init({
+      boardGroupsEl,
+      playerHandEl,
+      handAreaEl,
+      canInteract: () => !state.gameOver && isMyTurn(),
+      isFromTurnHand,
+      getSelectedIds: () => state.selected.map((s) => s.cardId),
+      isSelected,
+      onMoveToNewGroup: moveIdsToNewGroup,
+      onMoveToGroup: moveIdsToGroup,
+      onReturnToHand: returnIdsToHand,
+      onBlockedBoardDrag: () => showToast(t('errBoardLocked'), 'error'),
+    });
+  }
+
+  // Menu, Modals & Preferences
+  function applySavedPrefs() {
+    try {
+      if (localStorage.getItem('rummicard_dos') === '1') {
+        document.body.classList.add('dos-mode');
+      }
+      if (localStorage.getItem('rummicard_compact') === '1') {
+        document.body.classList.add('compact-cards');
+        compactBtn.className = 'btn btn-sm btn-sort-active compact-btn';
+      }
+    } catch {}
+  }
+
+  menuToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isHidden = menuPanel.classList.toggle('hidden');
+    menuToggleBtn.setAttribute('aria-expanded', String(!isHidden));
+  });
+
+  toastBannerEl.addEventListener('click', hideToast);
+
   document.addEventListener('click', (e) => {
     if (!menuPanel.classList.contains('hidden') && !menuPanel.contains(e.target) && e.target !== menuToggleBtn) {
       menuPanel.classList.add('hidden');
-    }
-    if (!infoPopoverEl.classList.contains('hidden') && e.target !== infoBtn && !infoPopoverEl.contains(e.target)) {
-      infoPopoverEl.classList.add('hidden');
+      menuToggleBtn.setAttribute('aria-expanded', 'false');
     }
     if (!meldReasonPopupEl.classList.contains('hidden')) {
       hideReasonPopup();
     }
   });
 
-  // Event Listeners
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      rulesModal.classList.add('hidden');
+      joinRoomModal.classList.add('hidden');
+      menuPanel.classList.add('hidden');
+      hideReasonPopup();
+    }
+  });
+
   dosModeBtn.addEventListener('click', () => {
-    document.body.classList.toggle('dos-mode');
+    const on = document.body.classList.toggle('dos-mode');
+    try {
+      localStorage.setItem('rummicard_dos', on ? '1' : '0');
+    } catch {}
+    menuPanel.classList.add('hidden');
   });
 
   compactBtn.addEventListener('click', () => {
@@ -925,51 +886,26 @@
     compactBtn.className = isCompact
       ? 'btn btn-sm btn-sort-active compact-btn'
       : 'btn btn-sm btn-outline compact-btn';
+    try {
+      localStorage.setItem('rummicard_compact', isCompact ? '1' : '0');
+    } catch {}
+  });
+
+  document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      I18N.setLang(btn.dataset.langBtn);
+      if (!gameScreenEl.classList.contains('hidden')) {
+        render();
+      } else {
+        renderRoomSlots();
+      }
+    });
   });
 
   playGroupBtn.addEventListener('click', handlePlayGroup);
-  returnToHandBtn.addEventListener('click', handleReturnToHand);
-
+  returnToHandBtn.addEventListener('click', handleUndo);
   resetTurnBtn.addEventListener('click', handleResetTurn);
   endTurnBtn.addEventListener('click', handleEndTurn);
-
-  // Drag & drop onto empty board (creates new group)
-  boardGroupsEl.addEventListener('dragover', (e) => {
-    if (state.dragCardIds.length === 0 || state.gameOver) return;
-    e.preventDefault();
-    boardGroupsEl.classList.add('drag-over');
-  });
-  boardGroupsEl.addEventListener('dragleave', (e) => {
-    if (e.target === boardGroupsEl) {
-      boardGroupsEl.classList.remove('drag-over');
-    }
-  });
-  boardGroupsEl.addEventListener('drop', (e) => {
-    e.preventDefault();
-    boardGroupsEl.classList.remove('drag-over');
-    if (state.dragCardIds.length > 0) {
-      moveIdsToNewGroup(state.dragCardIds.slice());
-    }
-  });
-
-  // Drag & drop back to player hand (returns cards played this turn)
-  handAreaEl.addEventListener('dragover', (e) => {
-    if (state.dragCardIds.length === 0 || state.gameOver) return;
-    const allFromHand = state.dragCardIds.every((id) => state.turnSnapshot.initialHandIds.has(id));
-    if (!allFromHand) return;
-    e.preventDefault();
-    handAreaEl.classList.add('drag-over');
-  });
-  handAreaEl.addEventListener('dragleave', () => {
-    handAreaEl.classList.remove('drag-over');
-  });
-  handAreaEl.addEventListener('drop', (e) => {
-    e.preventDefault();
-    handAreaEl.classList.remove('drag-over');
-    if (state.dragCardIds.length > 0) {
-      returnIdsToHand(state.dragCardIds.slice());
-    }
-  });
 
   sortRankBtn.addEventListener('click', () => sortHand('rank'));
   sortSuitBtn.addEventListener('click', () => sortHand('suit'));
@@ -983,195 +919,103 @@
     if (e.target === rulesModal) rulesModal.classList.add('hidden');
   });
 
+  function updateWinModalReplayBtn() {
+    if (state.isOnline && !isRoomHost) {
+      playAgainBtn.disabled = true;
+      playAgainBtn.textContent = t('waitingHost');
+    } else {
+      playAgainBtn.disabled = false;
+      playAgainBtn.textContent = t('replay');
+    }
+  }
+
+  let replayBusy = false;
   playAgainBtn.addEventListener('click', async () => {
+    if (replayBusy) return;
     if (state.isOnline) {
       if (!isRoomHost || !window.RummiOnline) return;
-      const playerCount = state.players.length;
-      const deck = R.shuffleDeck(R.createDeck());
-      const startCards = playerCount === 4 ? 7 : 10;
-      const players = state.players.map((p, i) => {
-        const hand = deck.splice(0, startCards);
-        sortCardsList(hand);
-        return {
-          id: i + 1,
-          name: `${i + 1}P`,
-          nickname: p.nickname || '',
-          hand,
-          registered: false,
-        };
-      });
-      await window.RummiOnline.startOnlineGame(state.onlineRoomCode, {
-        deck,
-        board: [],
-        players,
-        currentPlayerIndex: 0,
-        turnCount: 1,
-        lastMessage: `${playerCount}인 재시작 (${startCards}장)`,
-        lastMessageType: 'info',
-        winInfo: null,
-      });
+      replayBusy = true;
+      try {
+        const { deck, players, startCards } = dealPlayers(state.players);
+        await window.RummiOnline.startOnlineGame(state.onlineRoomCode, {
+          deck,
+          board: [],
+          players,
+          currentPlayerIndex: 0,
+          turnCount: 1,
+          lastMessageKey: 'restartLog',
+          lastMessageParams: { n: players.length, cards: startCards },
+          lastMessageType: 'info',
+          winInfo: null,
+        });
+      } catch (err) {
+        showToast(err.message || 'Replay error', 'error');
+      } finally {
+        replayBusy = false;
+      }
     } else {
       startNewGame(state.playerCount);
     }
   });
 
-  // Touch Drag & Drop engine (mobile / DevTools mobile emulation)
-  let touchDrag = null;
-
-  function startTouchDragCandidate(cardEl, source, cardId, startX, startY) {
-    touchDrag = {
-      cardEl,
-      source,
-      cardId,
-      startX,
-      startY,
-      active: false,
-      ghostEl: null,
-      cardIds: [],
-    };
-  }
-
-  function clearDragOverHighlights() {
-    document.querySelectorAll('.drag-over').forEach((node) => {
-      node.classList.remove('drag-over');
-    });
-  }
-
-  document.addEventListener(
-    'touchmove',
-    (e) => {
-      if (!touchDrag || !e.touches || e.touches.length !== 1) return;
-      const t = e.touches[0];
-      const dx = t.clientX - touchDrag.startX;
-      const dy = t.clientY - touchDrag.startY;
-
-      if (!touchDrag.active) {
-        if (Math.hypot(dx, dy) < 8) return;
-
-        const player = getCurrentPlayer();
-        if (
-          touchDrag.source === 'board' &&
-          !player.registered &&
-          !state.turnSnapshot.initialHandIds.has(touchDrag.cardId)
-        ) {
-          touchDrag = null;
-          showBanner('첫 등록 전에는 기존 바닥에 있던 카드를 옮길 수 없습니다.', 'error');
-          return;
-        }
-
-        touchDrag.active = true;
-        if (isSelected(touchDrag.source, touchDrag.cardId) && state.selected.length > 1) {
-          touchDrag.cardIds = state.selected.map((s) => s.cardId);
-        } else {
-          touchDrag.cardIds = [touchDrag.cardId];
-        }
-
-        const rect = touchDrag.cardEl.getBoundingClientRect();
-        const ghost = touchDrag.cardEl.cloneNode(true);
-        ghost.classList.add('touch-drag-ghost');
-        ghost.style.width = `${rect.width}px`;
-        ghost.style.height = `${rect.height}px`;
-        ghost.style.left = `${t.clientX - rect.width / 2}px`;
-        ghost.style.top = `${t.clientY - rect.height / 2}px`;
-        document.body.appendChild(ghost);
-        touchDrag.ghostEl = ghost;
-        touchDrag.halfW = rect.width / 2;
-        touchDrag.halfH = rect.height / 2;
-      }
-
-      e.preventDefault();
-      if (touchDrag.ghostEl) {
-        touchDrag.ghostEl.style.left = `${t.clientX - touchDrag.halfW}px`;
-        touchDrag.ghostEl.style.top = `${t.clientY - touchDrag.halfH}px`;
-      }
-
-      clearDragOverHighlights();
-      const target = document.elementFromPoint(t.clientX, t.clientY);
-      if (!target) return;
-      const groupEl = target.closest('.meld-group');
-      if (groupEl) {
-        groupEl.classList.add('drag-over');
-      } else if (target.closest('#boardGroups')) {
-        boardGroupsEl.classList.add('drag-over');
-      } else if (
-        target.closest('.hand-area') &&
-        touchDrag.cardIds.every((id) => state.turnSnapshot.initialHandIds.has(id))
-      ) {
-        handAreaEl.classList.add('drag-over');
-      }
-    },
-    { passive: false }
-  );
-
-  function finishTouchDrag(e) {
-    if (!touchDrag) return;
-    const wasActive = touchDrag.active;
-    const cardIds = touchDrag.cardIds.slice();
-    if (touchDrag.ghostEl) {
-      touchDrag.ghostEl.remove();
-    }
-    clearDragOverHighlights();
-    touchDrag = null;
-
-    if (!wasActive || !e.changedTouches || e.changedTouches.length === 0) return;
-    e.preventDefault();
-
-    const t = e.changedTouches[0];
-    const target = document.elementFromPoint(t.clientX, t.clientY);
-    if (!target) return;
-
-    const groupEl = target.closest('.meld-group');
-    if (groupEl && groupEl.dataset.groupIndex !== undefined) {
-      moveIdsToGroup(cardIds, Number(groupEl.dataset.groupIndex));
-    } else if (target.closest('#boardGroups')) {
-      moveIdsToNewGroup(cardIds);
-    } else if (target.closest('.hand-area')) {
-      if (cardIds.every((id) => state.turnSnapshot.initialHandIds.has(id))) {
-        returnIdsToHand(cardIds);
-      }
-    }
-  }
-
-  document.addEventListener('touchend', finishTouchDrag, { passive: false });
-  document.addEventListener('touchcancel', finishTouchDrag);
-
-  // Lobby & Room state
+  // Lobby & Online Room Controller
   let lobbyMode = 'local';
   let currentRoomCode = '';
   let roomPlayers = [{ name: '1P', nickname: '' }];
   let isRoomHost = true;
   let pendingKickIndex = null;
+  let lastSyncedTurnSig = '';
 
   function getSavedNickname() {
-    return (localStorage.getItem('rummicard_nickname') || '').slice(0, 5);
+    try {
+      return (localStorage.getItem('rummicard_nickname') || '').slice(0, 5);
+    } catch {
+      return '';
+    }
   }
 
   function saveNickname(val) {
-    localStorage.setItem('rummicard_nickname', (val || '').trim().slice(0, 5));
+    try {
+      localStorage.setItem('rummicard_nickname', (val || '').trim().slice(0, 5));
+    } catch {}
   }
 
-  function pushOnlineGameState(lastMessage, lastMessageType = 'info', winInfo = null) {
+  function pushOnlineGameState(lastMessageKey, lastMessageParams, lastMessageType = 'info', winInfo = null) {
     if (!state.isOnline || !window.RummiOnline) return;
-    window.RummiOnline.syncGameState(state.onlineRoomCode, {
-      deck: state.deck,
-      board: state.board,
-      players: state.players,
-      currentPlayerIndex: state.currentPlayerIndex,
-      turnCount: state.turnCount,
-      lastMessage,
-      lastMessageType,
-      winInfo,
-    });
+    lastSyncedTurnSig = `${state.turnCount}:${state.currentPlayerIndex}`;
+    window.RummiOnline
+      .syncGameState(state.onlineRoomCode, {
+        deck: state.deck,
+        board: state.board,
+        players: state.players,
+        currentPlayerIndex: state.currentPlayerIndex,
+        turnCount: state.turnCount,
+        lastMessageKey,
+        lastMessageParams,
+        lastMessageType,
+        winInfo,
+      })
+      .catch((err) => showToast(err.message || 'Sync error', 'error'));
   }
 
   function handleOnlineRoomUpdate(roomData, clientId) {
+    if (roomData.hostLeft || roomData.status === 'closed') {
+      if (window.RummiOnline) window.RummiOnline.detachRoom();
+      if (!isRoomHost) {
+        createRoomModal.classList.add('hidden');
+        winModal.classList.add('hidden');
+        hostLeftModal.classList.remove('hidden');
+      }
+      return;
+    }
+
     const players = Array.isArray(roomData.players) ? roomData.players : [];
     const amIInRoom = players.some((p) => p && p.id === clientId);
     if (!amIInRoom) {
       if (window.RummiOnline) window.RummiOnline.detachRoom();
       createRoomModal.classList.add('hidden');
       showLobbyScreen();
-      joinRoomFeedbackEl.textContent = 'Kicked from room';
+      joinRoomFeedbackEl.textContent = t('kicked');
       joinRoomFeedbackEl.className = 'room-feedback error';
       return;
     }
@@ -1212,13 +1056,13 @@
       state.selected = [];
 
       const myPlayer = state.players[state.myPlayerIndex];
-      if (myPlayer) {
-        sortCardsList(myPlayer.hand);
-      }
+      if (myPlayer) sortCardsList(myPlayer.hand);
 
       if (g.winInfo) {
         state.gameOver = true;
-        winTitleEl.textContent = g.winInfo.title || `${g.winInfo.winnerName} 승리!`;
+        winTitleEl.textContent = g.winInfo.winKey
+          ? t(g.winInfo.winKey, g.winInfo.winParams)
+          : g.winInfo.title || '';
         updateWinModalReplayBtn();
         winModal.classList.remove('hidden');
       } else {
@@ -1227,36 +1071,26 @@
       }
 
       saveTurnSnapshot();
-      if (g.lastMessage) {
-        showBanner(g.lastMessage, g.lastMessageType || 'info');
-        openInfoPopover();
-      }
       render();
-    }
-  }
 
-  function generateRoomCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let code = '';
-    for (let i = 0; i < 5; i++) {
-      code += chars[Math.floor(Math.random() * chars.length)];
+      const sig = `${state.turnCount}:${state.currentPlayerIndex}`;
+      if (g.lastMessageKey && sig !== lastSyncedTurnSig) {
+        lastSyncedTurnSig = sig;
+        showToast(t(g.lastMessageKey, g.lastMessageParams), g.lastMessageType || 'info');
+      }
     }
-    return code;
   }
 
   function showLobbyScreen() {
     if (window.RummiOnline) window.RummiOnline.detachRoom();
     state.isOnline = false;
+    state.onlineRoomCode = '';
+    lastSyncedTurnSig = '';
+    hostLeftModal.classList.add('hidden');
     gameScreenEl.classList.add('hidden');
     lobbyScreenEl.classList.remove('hidden');
     lobbyMainStepEl.classList.remove('hidden');
     lobbyCountStepEl.classList.add('hidden');
-  }
-
-  function showGameScreen(playerCount) {
-    lobbyScreenEl.classList.add('hidden');
-    gameScreenEl.classList.remove('hidden');
-    startNewGame(playerCount);
   }
 
   function renderRoomSlots() {
@@ -1273,13 +1107,15 @@
           e.stopPropagation();
           if (pendingKickIndex === idx) {
             pendingKickIndex = null;
-            if (window.RummiOnline && window.RummiOnline.isAvailable()) {
-              await window.RummiOnline.kickPlayer(currentRoomCode, idx);
-            } else {
-              roomPlayers.splice(idx, 1);
-              roomPlayers = roomPlayers.map((pl, i) => ({ ...pl, name: `${i + 1}P` }));
-              renderRoomSlots();
-            }
+            try {
+              if (window.RummiOnline && window.RummiOnline.isAvailable()) {
+                await window.RummiOnline.kickPlayer(currentRoomCode, idx);
+              } else {
+                roomPlayers.splice(idx, 1);
+                roomPlayers = roomPlayers.map((pl, i) => ({ ...pl, name: `${i + 1}P` }));
+                renderRoomSlots();
+              }
+            } catch {}
           } else {
             pendingKickIndex = idx;
             renderRoomSlots();
@@ -1290,31 +1126,37 @@
     });
     hostNicknameInput.classList.toggle('hidden', !isRoomHost);
     startOnlineGameBtn.disabled = !isRoomHost || roomPlayers.length < 2;
-    startOnlineGameBtn.textContent = isRoomHost ? 'START GAME' : 'Waiting . . .';
+    startOnlineGameBtn.textContent = isRoomHost ? t('startGame') : t('waitingHost');
     simJoinBtn.classList.toggle('hidden', !isRoomHost);
     simJoinBtn.disabled = roomPlayers.length >= 4;
   }
 
   async function openCreateRoomModal() {
-    currentRoomCode = generateRoomCode();
     const savedNick = getSavedNickname();
     hostNicknameInput.value = savedNick;
     roomPlayers = [{ name: '1P', nickname: savedNick }];
     isRoomHost = true;
     pendingKickIndex = null;
-    roomCodeDisplayEl.textContent = currentRoomCode;
     shareFeedbackEl.textContent = '';
     shareFeedbackEl.className = 'room-feedback';
-    renderRoomSlots();
-    createRoomModal.classList.remove('hidden');
 
     if (window.RummiOnline && window.RummiOnline.isAvailable()) {
+      roomCodeDisplayEl.textContent = '.....';
+      renderRoomSlots();
+      createRoomModal.classList.remove('hidden');
       try {
-        await window.RummiOnline.createRoom(currentRoomCode, savedNick, handleOnlineRoomUpdate);
+        const { roomCode } = await window.RummiOnline.createRoom(savedNick, handleOnlineRoomUpdate);
+        currentRoomCode = roomCode;
+        roomCodeDisplayEl.textContent = currentRoomCode;
       } catch (err) {
-        shareFeedbackEl.textContent = err.message || '방 생성 오류';
+        shareFeedbackEl.textContent = err.message || 'Room error';
         shareFeedbackEl.className = 'room-feedback error';
       }
+    } else {
+      currentRoomCode = 'LOCAL';
+      roomCodeDisplayEl.textContent = currentRoomCode;
+      renderRoomSlots();
+      createRoomModal.classList.remove('hidden');
     }
   }
 
@@ -1322,12 +1164,14 @@
     lobbyMode = 'local';
     modeLocalBtn.classList.add('active');
     modeOnlineBtn.classList.remove('active');
+    lobbyJoinBtn.classList.add('hidden');
   });
 
   modeOnlineBtn.addEventListener('click', () => {
     lobbyMode = 'online';
     modeOnlineBtn.classList.add('active');
     modeLocalBtn.classList.remove('active');
+    lobbyJoinBtn.classList.remove('hidden');
   });
 
   lobbyPlayBtn.addEventListener('click', () => {
@@ -1346,8 +1190,9 @@
 
   document.querySelectorAll('.lobby-count-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const count = Number(btn.dataset.startPlayers);
-      showGameScreen(count);
+      lobbyScreenEl.classList.add('hidden');
+      gameScreenEl.classList.remove('hidden');
+      startNewGame(Number(btn.dataset.startPlayers));
     });
   });
 
@@ -1366,42 +1211,55 @@
     if (roomPlayers[0]) roomPlayers[0].nickname = nick;
     renderRoomSlots();
     if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode && isRoomHost) {
-      window.RummiOnline.updateHostNickname(currentRoomCode, nick);
+      window.RummiOnline.updateHostNickname(currentRoomCode, nick).catch(() => {});
     }
   });
 
-  closeCreateRoomBtn.addEventListener('click', () => createRoomModal.classList.add('hidden'));
+  closeCreateRoomBtn.addEventListener('click', async () => {
+    createRoomModal.classList.add('hidden');
+    if (window.RummiOnline && currentRoomCode) {
+      await window.RummiOnline.leaveRoom(currentRoomCode, isRoomHost);
+    }
+    currentRoomCode = '';
+  });
+
+  closeJoinRoomBtn.addEventListener('click', () => joinRoomModal.classList.add('hidden'));
   cancelJoinBtn.addEventListener('click', () => joinRoomModal.classList.add('hidden'));
+
+  hostLeftExitBtn.addEventListener('click', () => {
+    showLobbyScreen();
+  });
 
   simJoinBtn.addEventListener('click', async () => {
     if (roomPlayers.length >= 4) return;
-    if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode) {
-      await window.RummiOnline.addTestPlayer(currentRoomCode);
-    } else {
-      roomPlayers.push({ name: `${roomPlayers.length + 1}P`, nickname: '' });
-      renderRoomSlots();
-    }
+    try {
+      if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode) {
+        await window.RummiOnline.addTestPlayer(currentRoomCode);
+      } else {
+        roomPlayers.push({ name: `${roomPlayers.length + 1}P`, nickname: '' });
+        renderRoomSlots();
+      }
+    } catch {}
   });
 
   copyCodeBtn.addEventListener('click', async () => {
     if (!currentRoomCode) return;
     try {
       await navigator.clipboard.writeText(currentRoomCode);
-      shareFeedbackEl.textContent = '방 번호가 복사되었습니다!';
+      shareFeedbackEl.textContent = t('copiedCode');
       shareFeedbackEl.className = 'room-feedback';
     } catch {
-      shareFeedbackEl.textContent = `방 번호: ${currentRoomCode}`;
-      shareFeedbackEl.className = 'room-feedback';
+      shareFeedbackEl.textContent = currentRoomCode;
     }
   });
 
   shareRoomBtn.addEventListener('click', async () => {
     const shareUrl = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
-    const shareText = `RummiCard 방에 참여하세요! 방 번호: ${currentRoomCode}`;
+    const shareText = `RummiCard (${currentRoomCode})`;
     if (navigator.share) {
       try {
         await navigator.share({ title: 'RummiCard', text: shareText, url: shareUrl });
-        shareFeedbackEl.textContent = '공유 창을 열었습니다.';
+        shareFeedbackEl.textContent = t('shareOpened');
         shareFeedbackEl.className = 'room-feedback';
         return;
       } catch (err) {
@@ -1410,45 +1268,42 @@
     }
     try {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
-      shareFeedbackEl.textContent = '방 링크가 클립보드에 복사되었습니다!';
+      shareFeedbackEl.textContent = t('copiedLink');
       shareFeedbackEl.className = 'room-feedback';
     } catch {
       shareFeedbackEl.textContent = shareUrl;
-      shareFeedbackEl.className = 'room-feedback';
     }
   });
 
+  let startBusy = false;
   startOnlineGameBtn.addEventListener('click', async () => {
-    if (!isRoomHost || roomPlayers.length < 2) return;
+    if (!isRoomHost || roomPlayers.length < 2 || startBusy) return;
     if (window.RummiOnline && window.RummiOnline.isAvailable()) {
-      const playerCount = roomPlayers.length;
-      const deck = R.shuffleDeck(R.createDeck());
-      const startCards = playerCount === 4 ? 7 : 10;
-      const players = [];
-      for (let i = 0; i < playerCount; i++) {
-        const hand = deck.splice(0, startCards);
-        sortCardsList(hand);
-        players.push({
-          id: i + 1,
-          name: `${i + 1}P`,
-          nickname: (roomPlayers[i] && roomPlayers[i].nickname) || '',
-          hand,
-          registered: false,
+      startBusy = true;
+      try {
+        const { deck, players, startCards } = dealPlayers(roomPlayers);
+        await window.RummiOnline.startOnlineGame(currentRoomCode, {
+          deck,
+          board: [],
+          players,
+          currentPlayerIndex: 0,
+          turnCount: 1,
+          lastMessageKey: 'gameStartLog',
+          lastMessageParams: { n: players.length, cards: startCards },
+          lastMessageType: 'info',
+          winInfo: null,
         });
+      } catch (err) {
+        shareFeedbackEl.textContent = err.message || 'Start failed';
+        shareFeedbackEl.className = 'room-feedback error';
+      } finally {
+        startBusy = false;
       }
-      await window.RummiOnline.startOnlineGame(currentRoomCode, {
-        deck,
-        board: [],
-        players,
-        currentPlayerIndex: 0,
-        turnCount: 1,
-        lastMessage: `${playerCount}인 시작 (${startCards}장)`,
-        lastMessageType: 'info',
-        winInfo: null,
-      });
     } else {
       createRoomModal.classList.add('hidden');
-      showGameScreen(roomPlayers.length);
+      lobbyScreenEl.classList.add('hidden');
+      gameScreenEl.classList.remove('hidden');
+      startNewGame(roomPlayers.length);
     }
   });
 
@@ -1458,7 +1313,7 @@
 
   async function attemptJoinRoom(code) {
     if (!/^[A-Z0-9]{5}$/.test(code)) {
-      joinRoomFeedbackEl.textContent = '5자리 숫자/영문 방 번호를 정확히 입력하세요.';
+      joinRoomFeedbackEl.textContent = t('enterValidCode');
       joinRoomFeedbackEl.className = 'room-feedback error';
       return;
     }
@@ -1466,7 +1321,7 @@
     saveNickname(nick);
     currentRoomCode = code;
     if (window.RummiOnline && window.RummiOnline.isAvailable()) {
-      joinRoomFeedbackEl.textContent = `Connecting [${code}]...`;
+      joinRoomFeedbackEl.textContent = t('connecting', { code });
       joinRoomFeedbackEl.className = 'room-feedback';
       try {
         await window.RummiOnline.joinRoom(code, nick, handleOnlineRoomUpdate);
@@ -1475,22 +1330,23 @@
         shareFeedbackEl.textContent = '';
         createRoomModal.classList.remove('hidden');
       } catch (err) {
-        joinRoomFeedbackEl.textContent = err.message || 'Join failed';
+        joinRoomFeedbackEl.textContent = err.i18nKey ? t(err.i18nKey) : err.message || 'Join failed';
         joinRoomFeedbackEl.className = 'room-feedback error';
       }
       return;
     }
-    joinRoomFeedbackEl.textContent = `Connecting [${code}]...`;
-    joinRoomFeedbackEl.className = 'room-feedback';
+    joinRoomFeedbackEl.textContent = t('connecting', { code });
   }
 
   confirmJoinBtn.addEventListener('click', () => {
-    const code = joinRoomInput.value.trim().toUpperCase();
-    attemptJoinRoom(code);
+    attemptJoinRoom(joinRoomInput.value.trim().toUpperCase());
   });
 
-  goLobbyBtn.addEventListener('click', () => {
+  goLobbyBtn.addEventListener('click', async () => {
     menuPanel.classList.add('hidden');
+    if (state.isOnline && window.RummiOnline && state.onlineRoomCode) {
+      await window.RummiOnline.leaveRoom(state.onlineRoomCode, isRoomHost);
+    }
     showLobbyScreen();
   });
 
@@ -1506,24 +1362,24 @@
     lobbyBgPatternEl.innerHTML = '';
     const pool = R.shuffleDeck(R.createDeck()).concat(R.shuffleDeck(R.createDeck()));
     let idx = 0;
-    const rows = 16;
-    const cols = 22;
+    const rows = 10;
+    const cols = 14;
     for (let r = 0; r < rows; r++) {
       const rowEl = document.createElement('div');
       rowEl.className = 'lobby-bg-row';
       for (let c = 0; c < cols; c++) {
-        const card = pool[idx % pool.length];
-        idx++;
-        rowEl.appendChild(createCardElement(card, { mini: false }));
+        rowEl.appendChild(createCardElement(pool[idx++ % pool.length]));
       }
       lobbyBgPatternEl.appendChild(rowEl);
     }
   }
 
+  // Bootstrap
+  applySavedPrefs();
+  I18N.applyDom();
   renderLobbyBackground();
-
-  // Start on Main Lobby screen (or auto-open shared room link)
   showLobbyScreen();
+
   const sharedRoomParam = new URLSearchParams(window.location.search).get('room');
   if (sharedRoomParam) {
     const cleanCode = sharedRoomParam.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
@@ -1531,6 +1387,7 @@
       lobbyMode = 'online';
       modeOnlineBtn.classList.add('active');
       modeLocalBtn.classList.remove('active');
+      lobbyJoinBtn.classList.remove('hidden');
       joinNicknameInput.value = getSavedNickname();
       joinRoomInput.value = cleanCode;
       joinRoomModal.classList.remove('hidden');

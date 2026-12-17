@@ -12,133 +12,141 @@
   <section id="lobbyScreen" class="lobby-screen">
     <div id="lobbyBgPattern" class="lobby-bg-pattern" aria-hidden="true"></div>
     <div class="lobby-card">
+      <div class="lobby-lang-row">
+        <button class="btn btn-sm lang-btn active" data-lang-btn="ko">한국어</button>
+        <button class="btn btn-sm lang-btn" data-lang-btn="en">EN</button>
+      </div>
       <h1 class="lobby-title">RummiCard</h1>
-      <p class="lobby-sub">Poker Meld Edition</p>
+      <p class="lobby-sub" data-i18n="appSub">포커 족보 에디션</p>
 
       <div id="lobbyMainStep" class="lobby-step">
         <div class="lobby-mode-switch">
-          <button class="btn lobby-mode-btn active" id="modeLocalBtn" data-mode="local">LOCAL</button>
-          <button class="btn lobby-mode-btn" id="modeOnlineBtn" data-mode="online">ONLINE</button>
+          <button class="btn lobby-mode-btn active" id="modeLocalBtn" data-mode="local" data-i18n="local">로컬</button>
+          <button class="btn lobby-mode-btn" id="modeOnlineBtn" data-mode="online" data-i18n="online">온라인</button>
         </div>
-        <button class="btn btn-success lobby-main-btn" id="lobbyPlayBtn">PLAY</button>
-        <button class="btn btn-outline lobby-main-btn" id="lobbyJoinBtn">JOIN</button>
+        <button class="btn btn-success lobby-main-btn" id="lobbyPlayBtn" data-i18n="play">시작</button>
+        <button class="btn btn-outline lobby-main-btn hidden" id="lobbyJoinBtn" data-i18n="join">참가</button>
       </div>
 
       <div id="lobbyCountStep" class="lobby-step hidden">
-        <div class="lobby-step-label">인원 선택</div>
+        <div class="lobby-step-label" data-i18n="selectPlayers">인원 선택</div>
         <div class="lobby-count-buttons">
           <button class="btn btn-primary lobby-count-btn" data-start-players="1">1P</button>
           <button class="btn btn-primary lobby-count-btn" data-start-players="2">2P</button>
           <button class="btn btn-primary lobby-count-btn" data-start-players="3">3P</button>
           <button class="btn btn-primary lobby-count-btn" data-start-players="4">4P</button>
         </div>
-        <button class="btn btn-outline lobby-back-btn" id="lobbyBackBtn">BACK</button>
+        <button class="btn btn-outline lobby-back-btn" id="lobbyBackBtn" data-i18n="back">뒤로</button>
       </div>
     </div>
   </section>
 
   <!-- Game Screen -->
   <div id="gameScreen" class="game-screen hidden">
-  <header class="topbar">
-    <div class="brand">
-      <h1>RummiCard</h1>
-      <button class="btn btn-sm btn-outline dos-icon-btn" id="dosModeBtn" title="DOS 모드 전환" aria-label="DOS 모드 전환">&gt;_</button>
-    </div>
-    <button class="btn btn-sm btn-outline hamburger-btn" id="menuToggleBtn" aria-label="메뉴 열기">☰</button>
-    <div id="menuPanel" class="menu-panel hidden">
-      <div class="menu-section">
-        <button class="btn btn-sm btn-outline" id="rulesBtn">규칙 보기</button>
-        <button class="btn btn-sm btn-outline" id="goLobbyBtn">메인으로</button>
+    <header class="topbar">
+      <div class="brand">
+        <h1>RummiCard</h1>
       </div>
-    </div>
-  </header>
-
-  <main class="table-area">
-    <div class="table-header">
-      <span id="deckCountLabel" class="deck-count-label">( 남은 카드 : 34 장 )</span>
-      <button class="btn btn-sm btn-outline compact-btn" id="compactBtn">미니</button>
-    </div>
-    <div id="boardGroups" class="board-groups"></div>
-    <div id="turnWaitBadge" class="turn-wait-badge hidden"></div>
-  </main>
-
-  <div class="players-row">
-    <section class="players-bar" id="playersBar"></section>
-    <div class="info-wrap">
-      <button class="btn btn-sm btn-outline info-btn" id="infoBtn">INFO</button>
-      <div id="infoPopover" class="info-popover hidden"></div>
-    </div>
-  </div>
-
-  <section class="action-bar">
-    <button class="btn btn-primary" id="playGroupBtn" disabled>PLAY</button>
-    <button class="btn btn-outline" id="returnToHandBtn" disabled>Undo</button>
-    <button class="btn btn-warning" id="resetTurnBtn">RESET</button>
-    <button class="btn btn-success" id="endTurnBtn">PASS</button>
-  </section>
-
-  <section class="hand-area">
-    <div class="hand-header">
-      <div class="hand-title">
-        <h2 id="handOwnerTitle">1P</h2>
-        <span id="handRegBadge" class="badge badge-wait">미등록</span>
+      <button class="btn btn-sm btn-outline hamburger-btn" id="menuToggleBtn" aria-label="메뉴" aria-expanded="false">☰</button>
+      <div id="menuPanel" class="menu-panel hidden">
+        <div class="menu-lang-row">
+          <button class="btn btn-sm lang-btn active" data-lang-btn="ko">한국어</button>
+          <button class="btn btn-sm lang-btn" data-lang-btn="en">EN</button>
+        </div>
+        <div class="menu-section">
+          <button class="btn btn-sm btn-outline" id="dosModeBtn" data-i18n="dosMode">DOS 모드</button>
+          <button class="btn btn-sm btn-outline" id="rulesBtn" data-i18n="rules">규칙 보기</button>
+          <button class="btn btn-sm btn-outline" id="goLobbyBtn" data-i18n="toLobby">메인으로</button>
+        </div>
       </div>
-      <div class="hand-sort">
-        <button class="btn btn-sm btn-sort-active" id="sortRankBtn"># ▲</button>
-        <button class="btn btn-sm btn-outline" id="sortSuitBtn">♠ ▲</button>
+    </header>
+
+    <main class="table-area">
+      <div class="table-header">
+        <span id="deckCountLabel" class="deck-count-label">남은 패 34</span>
+        <button class="btn btn-sm btn-outline compact-btn" id="compactBtn" data-i18n="compact">간략</button>
       </div>
+      <div id="boardGroups" class="board-groups"></div>
+      <div id="turnWaitBadge" class="turn-wait-badge hidden"></div>
+      <div id="toastBanner" class="toast-banner hidden"></div>
+    </main>
+
+    <div class="players-row">
+      <section class="players-bar" id="playersBar"></section>
     </div>
-    <div id="playerHand" class="hand-cards"></div>
-  </section>
+
+    <section class="action-bar">
+      <button class="btn btn-primary" id="playGroupBtn" disabled data-i18n="actionPlay">내기</button>
+      <button class="btn btn-outline" id="returnToHandBtn" disabled data-i18n="actionUndo">되돌리기</button>
+      <button class="btn btn-warning" id="resetTurnBtn" data-i18n="actionReset">초기화</button>
+      <button class="btn btn-success" id="endTurnBtn" data-i18n="actionPass">패스</button>
+    </section>
+
+    <section class="hand-area">
+      <div class="hand-header">
+        <div class="hand-title">
+          <h2 id="handOwnerTitle">1P</h2>
+          <span id="handRegBadge" class="badge badge-wait" data-i18n="unregistered">미등록</span>
+        </div>
+        <div class="hand-sort">
+          <button class="btn btn-sm btn-sort-active" id="sortRankBtn"># ▲</button>
+          <button class="btn btn-sm btn-outline" id="sortSuitBtn">♠ ▲</button>
+        </div>
+      </div>
+      <div id="playerHand" class="hand-cards"></div>
+    </section>
   </div><!-- /#gameScreen -->
 
   <!-- Create Room Modal -->
-  <div id="createRoomModal" class="modal hidden">
+  <div id="createRoomModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content room-modal-content">
       <div class="modal-header">
-        <h2>CREATE ROOM</h2>
-        <button class="btn btn-sm btn-outline" id="closeCreateRoomBtn">닫기</button>
+        <h2 data-i18n="createRoom">방 만들기</h2>
+        <button class="btn btn-sm btn-outline" id="closeCreateRoomBtn" data-i18n="close">닫기</button>
       </div>
       <div class="room-code-box">
-        <span class="room-code-label">방 번호</span>
+        <span class="room-code-label" data-i18n="roomCode">방 번호</span>
         <div class="room-code-row">
           <strong id="roomCodeDisplay" class="room-code-value">A1B2C</strong>
-          <button class="btn btn-sm btn-outline" id="copyCodeBtn" title="방 번호 복사">복사</button>
+          <button class="btn btn-sm btn-outline" id="copyCodeBtn" data-i18n="copy">복사</button>
         </div>
       </div>
       <div class="room-actions-row">
-        <button class="btn btn-primary" id="shareRoomBtn">공유하기</button>
-        <button class="btn btn-sm btn-outline" id="simJoinBtn" title="테스트용 게스트 입장">+ 테스트 입장</button>
+        <button class="btn btn-primary" id="shareRoomBtn" data-i18n="share">공유하기</button>
+        <button class="btn btn-sm btn-outline" id="simJoinBtn" data-i18n="testJoin">+ 테스트 입장</button>
       </div>
       <div id="shareFeedback" class="room-feedback"></div>
       <div class="room-players-wrap">
-        <div class="room-players-label">PLAYERS</div>
+        <div class="room-players-label" data-i18n="playersLabel">참가자</div>
         <input
           type="text"
           id="hostNicknameInput"
           class="room-nick-input"
           maxlength="5"
+          data-i18n-placeholder="nickPlaceholderHost"
           placeholder="1P 닉네임 (최대 5자)"
           autocomplete="off"
         />
         <div id="roomPlayerSlots" class="room-player-slots"></div>
       </div>
-      <button class="btn btn-success lobby-main-btn" id="startOnlineGameBtn" disabled>START GAME</button>
+      <button class="btn btn-success lobby-main-btn" id="startOnlineGameBtn" disabled data-i18n="startGame">게임 시작</button>
     </div>
   </div>
 
   <!-- Join Room Modal -->
-  <div id="joinRoomModal" class="modal hidden">
+  <div id="joinRoomModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content room-modal-content">
       <div class="modal-header">
-        <h2>JOIN ROOM</h2>
+        <h2 data-i18n="joinRoom">방 참가</h2>
+        <button class="btn btn-sm btn-outline" id="closeJoinRoomBtn" data-i18n="close">닫기</button>
       </div>
-      <p class="room-join-desc">닉네임(최대 5자) 및 방 코드 입력</p>
+      <p class="room-join-desc" data-i18n="joinDesc">닉네임(최대 5자) 및 방 코드 입력</p>
       <input
         type="text"
         id="joinNicknameInput"
         class="room-nick-input"
         maxlength="5"
+        data-i18n-placeholder="nickPlaceholder"
         placeholder="닉네임 (최대 5자)"
         autocomplete="off"
       />
@@ -152,32 +160,32 @@
       />
       <div id="joinRoomFeedback" class="room-feedback"></div>
       <div class="room-actions-row">
-        <button class="btn btn-success" id="confirmJoinBtn" style="flex: 1">JOIN</button>
-        <button class="btn btn-outline" id="cancelJoinBtn">CANCEL</button>
+        <button class="btn btn-success" id="confirmJoinBtn" style="flex: 1" data-i18n="join">참가</button>
+        <button class="btn btn-outline" id="cancelJoinBtn" data-i18n="cancel">취소</button>
       </div>
     </div>
   </div>
 
   <!-- Rules Modal -->
-  <div id="rulesModal" class="modal hidden">
+  <div id="rulesModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content rules-modal-content">
       <div class="modal-header">
-        <h2>RummiCard Rules</h2>
-        <button class="btn btn-sm btn-outline" id="closeRulesBtn">닫기</button>
+        <h2 data-i18n="rulesTitle">RummiCard 규칙 안내</h2>
+        <button class="btn btn-sm btn-outline" id="closeRulesBtn" data-i18n="close">닫기</button>
       </div>
       <div class="rules-summary-grid">
-        <div class="rule-chip"><strong>덱 / 시작패</strong><span>54장 (조커 2) · 1~3인 10장 / 4인 7장</span></div>
-        <div class="rule-chip"><strong>점수</strong><span>A=1 · 2~10=숫자 · J=10 · Q=11 · K=12</span></div>
-        <div class="rule-chip"><strong>첫 등록</strong><span>합계 12점 이상 (2 Card 제외)</span></div>
-        <div class="rule-chip"><strong>조커</strong><span>모든 족보 가능 (조커 2장만 불가)</span></div>
+        <div class="rule-chip"><strong data-i18n="ruleDeckTitle">덱 / 시작패</strong><span data-i18n="ruleDeckDesc">54장 (조커 2) · 1~3인 10장 / 4인 7장</span></div>
+        <div class="rule-chip"><strong data-i18n="ruleScoreTitle">점수</strong><span data-i18n="ruleScoreDesc">A=1 · 2~10=숫자 · J=10 · Q=11 · K=12</span></div>
+        <div class="rule-chip"><strong data-i18n="ruleRegTitle">첫 등록</strong><span data-i18n="ruleRegDesc">합계 12점 이상 (2 Card 제외)</span></div>
+        <div class="rule-chip"><strong data-i18n="ruleJokerTitle">조커</strong><span data-i18n="ruleJokerDesc">모든 족보 가능 (조커 2장만 불가)</span></div>
       </div>
 
-      <div class="rules-melds-title">허용 족보 (6종)</div>
+      <div class="rules-melds-title" data-i18n="ruleMeldsTitle">족보 안내 (기본 6종 + 특수 승리)</div>
       <div class="rules-melds-list">
         <div class="rule-meld-item">
           <div class="rule-meld-info">
-            <strong>2 Card</strong> <span class="badge badge-info">첫등록 불가</span>
-            <p>같은 숫자 2장</p>
+            <strong data-i18n="meld_two_card">2 Card</strong> <span class="badge badge-info" data-i18n="ruleNoFirstReg">첫등록 불가</span>
+            <p data-i18n="rule2CardDesc">같은 숫자 2장</p>
           </div>
           <div class="rule-meld-cards">
             <div class="card mini suit-H"><div class="card-top">7</div><div class="card-center">♥</div></div>
@@ -187,8 +195,8 @@
 
         <div class="rule-meld-item">
           <div class="rule-meld-info">
-            <strong>3 Card</strong>
-            <p>같은 숫자 3장</p>
+            <strong data-i18n="meld_three_card">3 Card</strong>
+            <p data-i18n="rule3CardDesc">같은 숫자 3장</p>
           </div>
           <div class="rule-meld-cards">
             <div class="card mini suit-S"><div class="card-top">5</div><div class="card-center">♠</div></div>
@@ -199,8 +207,8 @@
 
         <div class="rule-meld-item">
           <div class="rule-meld-info">
-            <strong>4 Card</strong>
-            <p>같은 숫자 4장</p>
+            <strong data-i18n="meld_four_card">4 Card</strong>
+            <p data-i18n="rule4CardDesc">같은 숫자 4장</p>
           </div>
           <div class="rule-meld-cards">
             <div class="card mini suit-S"><div class="card-top">K</div><div class="card-center">♠</div></div>
@@ -212,8 +220,8 @@
 
         <div class="rule-meld-item">
           <div class="rule-meld-info">
-            <strong>S-Straight</strong>
-            <p>같은 문양 연속 3~4장 (A-2-3 / Q-K-A)</p>
+            <strong data-i18n="meld_short_straight">S-Straight</strong>
+            <p data-i18n="ruleSStrDesc">같은 문양 연속 3~4장 (A-2-3 / Q-K-A)</p>
           </div>
           <div class="rule-meld-cards">
             <div class="card mini suit-D"><div class="card-top">4</div><div class="card-center">♦</div></div>
@@ -224,8 +232,8 @@
 
         <div class="rule-meld-item">
           <div class="rule-meld-info">
-            <strong>L-Straight</strong>
-            <p>문양 무관 연속 5장 이상</p>
+            <strong data-i18n="meld_long_straight">L-Straight</strong>
+            <p data-i18n="ruleLStrDesc">문양 무관 연속 5장 이상</p>
           </div>
           <div class="rule-meld-cards">
             <div class="card mini suit-S"><div class="card-top">3</div><div class="card-center">♠</div></div>
@@ -238,8 +246,8 @@
 
         <div class="rule-meld-item">
           <div class="rule-meld-info">
-            <strong>Full House</strong>
-            <p>3 Card + 2 Card (총 5장)</p>
+            <strong data-i18n="meld_full_house">Full House</strong>
+            <p data-i18n="ruleFHDesc">3 Card + 2 Card (총 5장)</p>
           </div>
           <div class="rule-meld-cards">
             <div class="card mini suit-S"><div class="card-top">8</div><div class="card-center">♠</div></div>
@@ -252,8 +260,8 @@
 
         <div class="rule-meld-item rule-meld-royal">
           <div class="rule-meld-info">
-            <strong>Royal Straight Flush</strong> <span class="badge badge-royal">즉시 승리</span>
-            <p>조커 없이 동일 문양 10-J-Q-K-A</p>
+            <strong data-i18n="meld_royal">Royal SF</strong> <span class="badge badge-royal" data-i18n="ruleInstantWin">즉시 승리</span>
+            <p data-i18n="ruleRoyalDesc">조커 없이 동일 문양 10-J-Q-K-A</p>
           </div>
           <div class="rule-meld-cards">
             <div class="card mini suit-S"><div class="card-top">10</div><div class="card-center">♠</div></div>
@@ -268,11 +276,21 @@
   </div>
 
   <!-- Win Modal -->
-  <div id="winModal" class="modal hidden">
+  <div id="winModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content win-modal-content">
       <h2 id="winTitle">승리!</h2>
       <div class="win-actions">
-        <button class="btn btn-primary" id="playAgainBtn">REPLAY</button>
+        <button class="btn btn-primary" id="playAgainBtn" data-i18n="replay">다시 하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Host Left Modal -->
+  <div id="hostLeftModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content win-modal-content">
+      <h2 data-i18n="hostLeftTitle">방장이 게임을 떠났습니다.</h2>
+      <div class="win-actions">
+        <button class="btn btn-primary" id="hostLeftExitBtn" data-i18n="leave">나가기</button>
       </div>
     </div>
   </div>
@@ -280,9 +298,12 @@
   <div id="meldReasonPopup" class="reason-popup hidden"></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="i18n.js"></script>
   <script src="rules.js"></script>
   <script src="online.js"></script>
+  <script src="dnd.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
