@@ -1301,6 +1301,11 @@
     }
   }
 
+  function updateLobbyPlayBtnLabel() {
+    lobbyPlayBtn.dataset.i18n = lobbyMode === 'online' ? 'createRoom' : 'play';
+    lobbyPlayBtn.textContent = t(lobbyPlayBtn.dataset.i18n);
+  }
+
   modeLocalBtn.addEventListener('click', () => {
     lobbyMode = 'local';
     modeLocalBtn.classList.add('active');
@@ -1308,6 +1313,7 @@
     lobbyQuickJoinBtn.classList.add('hidden');
     lobbyJoinBtn.classList.add('hidden');
     lobbyFeedbackEl.textContent = '';
+    updateLobbyPlayBtnLabel();
   });
 
   modeOnlineBtn.addEventListener('click', () => {
@@ -1317,6 +1323,7 @@
     lobbyQuickJoinBtn.classList.remove('hidden');
     lobbyJoinBtn.classList.remove('hidden');
     lobbyFeedbackEl.textContent = '';
+    updateLobbyPlayBtnLabel();
   });
 
   let quickJoinBusy = false;
@@ -1610,6 +1617,7 @@
       modeLocalBtn.classList.remove('active');
       lobbyQuickJoinBtn.classList.remove('hidden');
       lobbyJoinBtn.classList.remove('hidden');
+      updateLobbyPlayBtnLabel();
       joinNicknameInput.value = getSavedNickname();
       joinRoomInput.value = cleanCode;
       joinRoomModal.classList.remove('hidden');
