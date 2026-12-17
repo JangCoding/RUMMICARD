@@ -1392,3 +1392,22 @@ body.dos-mode .lobby-mode-btn.active {
     align-items: flex-start;
   }
 }
+
+.lobby-support {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  justify-content: center;
+}
+
+.bmc-img {
+  height: 38px;
+  width: auto;
+  display: block;
+  border-radius: 8px;
+}
+
+body.dos-mode .bmc-img {
+  filter: grayscale(100%) contrast(1.1);
+}
