@@ -36,6 +36,7 @@
   const lobbyPlayBtn = document.getElementById('lobbyPlayBtn');
   const lobbyQuickJoinBtn = document.getElementById('lobbyQuickJoinBtn');
   const lobbyJoinBtn = document.getElementById('lobbyJoinBtn');
+  const lobbyRulesBtn = document.getElementById('lobbyRulesBtn');
   const lobbyFeedbackEl = document.getElementById('lobbyFeedback');
   const lobbyBackBtn = document.getElementById('lobbyBackBtn');
   const likeBtn = document.getElementById('likeBtn');
@@ -1012,6 +1013,11 @@
     menuPanel.classList.add('hidden');
     rulesModal.classList.remove('hidden');
   });
+  if (lobbyRulesBtn) {
+    lobbyRulesBtn.addEventListener('click', () => {
+      rulesModal.classList.remove('hidden');
+    });
+  }
   closeRulesBtn.addEventListener('click', () => rulesModal.classList.add('hidden'));
   rulesModal.addEventListener('click', (e) => {
     if (e.target === rulesModal) rulesModal.classList.add('hidden');
