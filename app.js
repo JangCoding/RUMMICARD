@@ -1350,15 +1350,17 @@
     showLobbyScreen();
   });
 
+  function flashIconSuccess(btn) {
+    btn.classList.add('copied');
+    setTimeout(() => btn.classList.remove('copied'), 1200);
+  }
+
   copyCodeBtn.addEventListener('click', async () => {
     if (!currentRoomCode) return;
     try {
       await navigator.clipboard.writeText(currentRoomCode);
-      shareFeedbackEl.textContent = t('copiedCode');
-      shareFeedbackEl.className = 'room-feedback';
-    } catch {
-      shareFeedbackEl.textContent = currentRoomCode;
-    }
+      flashIconSuccess(copyCodeBtn);
+    } catch {}
   });
 
   shareRoomBtn.addEventListener('click', async () => {
@@ -1367,8 +1369,7 @@
     if (navigator.share) {
       try {
         await navigator.share({ title: 'RummiCard', text: shareText, url: shareUrl });
-        shareFeedbackEl.textContent = t('shareOpened');
-        shareFeedbackEl.className = 'room-feedback';
+        flashIconSuccess(shareRoomBtn);
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return;
@@ -1376,11 +1377,8 @@
     }
     try {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
-      shareFeedbackEl.textContent = t('copiedLink');
-      shareFeedbackEl.className = 'room-feedback';
-    } catch {
-      shareFeedbackEl.textContent = shareUrl;
-    }
+      flashIconSuccess(shareRoomBtn);
+    } catch {}
   });
 
   let startBusy = false;
@@ -1470,8 +1468,8 @@
     lobbyBgPatternEl.innerHTML = '';
     const pool = R.shuffleDeck(R.createDeck()).concat(R.shuffleDeck(R.createDeck()));
     let idx = 0;
-    const rows = 10;
-    const cols = 14;
+    const rows = Math.max(10, Math.ceil((window.innerHeight + 120) / 76));
+    const cols = Math.max(12, Math.ceil((window.innerWidth + 120) / 56));
     for (let r = 0; r < rows; r++) {
       const rowEl = document.createElement('div');
       rowEl.className = 'lobby-bg-row';
@@ -1481,6 +1479,13 @@
       lobbyBgPatternEl.appendChild(rowEl);
     }
   }
+
+  let bgResizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (lobbyScreenEl.classList.contains('hidden')) return;
+    if (bgResizeTimer) clearTimeout(bgResizeTimer);
+    bgResizeTimer = setTimeout(renderLobbyBackground, 180);
+  });
 
   // Bootstrap
   applySavedPrefs();

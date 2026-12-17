@@ -132,11 +132,15 @@
         <span class="room-code-label" data-i18n="roomCode">방 번호</span>
         <div class="room-code-row">
           <strong id="roomCodeDisplay" class="room-code-value">A1B2C</strong>
-          <button class="btn btn-sm btn-outline" id="copyCodeBtn" data-i18n="copy">복사</button>
+          <div class="room-code-icons">
+            <button class="btn btn-sm btn-outline icon-btn" id="copyCodeBtn" title="복사" aria-label="복사">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button class="btn btn-sm btn-primary icon-btn" id="shareRoomBtn" title="공유하기" aria-label="공유하기">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            </button>
+          </div>
         </div>
-      </div>
-      <div class="room-actions-row">
-        <button class="btn btn-primary" id="shareRoomBtn" data-i18n="share">공유하기</button>
       </div>
       <div id="shareFeedback" class="room-feedback"></div>
       <div class="room-players-wrap">
