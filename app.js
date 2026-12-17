@@ -933,6 +933,14 @@
   }
 
   // Menu, Modals & Preferences
+  function renderDosButton() {
+    if (!dosModeBtn) return;
+    const isDos = document.body.classList.contains('dos-mode');
+    dosModeBtn.textContent = isDos ? `${t('dosMode')} ✓` : t('dosMode');
+    dosModeBtn.className = isDos ? 'btn btn-sm btn-sort-active' : 'btn btn-sm btn-outline';
+    dosModeBtn.setAttribute('aria-pressed', String(isDos));
+  }
+
   function applySavedPrefs() {
     try {
       if (localStorage.getItem('rummicard_dos') === '1') {
@@ -943,6 +951,7 @@
         compactBtn.className = 'btn btn-sm btn-sort-active compact-btn';
       }
     } catch {}
+    renderDosButton();
   }
 
   menuToggleBtn.addEventListener('click', (e) => {
@@ -977,6 +986,7 @@
     try {
       localStorage.setItem('rummicard_dos', on ? '1' : '0');
     } catch {}
+    renderDosButton();
     menuPanel.classList.add('hidden');
   });
 
@@ -993,6 +1003,7 @@
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       I18N.setLang(btn.dataset.langBtn);
+      renderDosButton();
       if (!gameScreenEl.classList.contains('hidden')) {
         render();
       } else {
