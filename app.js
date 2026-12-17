@@ -46,6 +46,7 @@
   const shareRoomBtn = document.getElementById('shareRoomBtn');
   const shareFeedbackEl = document.getElementById('shareFeedback');
   const roomPlayerSlotsEl = document.getElementById('roomPlayerSlots');
+  const roomWaitingHintEl = document.getElementById('roomWaitingHint');
   const startOnlineGameBtn = document.getElementById('startOnlineGameBtn');
 
   const joinRoomModal = document.getElementById('joinRoomModal');
@@ -1247,6 +1248,7 @@
       roomPlayerSlotsEl.appendChild(slot);
     });
     hostNicknameInput.classList.toggle('hidden', !isRoomHost);
+    roomWaitingHintEl.classList.toggle('hidden', roomPlayers.length > 1);
     startOnlineGameBtn.disabled = !isRoomHost || roomPlayers.length < 2;
     startOnlineGameBtn.textContent = isRoomHost ? t('startGame') : t('waitingHost');
   }

@@ -1458,3 +1458,19 @@ body.dos-mode .lobby-mode-btn.active {
 body.dos-mode .bmc-img {
   filter: grayscale(100%) contrast(1.1);
 }
+
+.room-waiting-hint {
+  margin-top: 10px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.72);
+  border: 1px dashed var(--border-dashed);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+body.dos-mode .room-waiting-hint {
+  background: rgba(12, 12, 12, 0.8);
+  color: #8e8e8e;
+}
