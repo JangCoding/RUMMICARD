@@ -201,40 +201,51 @@
     const clientId = await ensureAuth();
     const targetRef = db.ref(`rooms/${roomCode}`);
 
+    // Populate RTDB local cache before transaction so initial callback doesn't receive null
+    const cacheSync = () => {};
+    targetRef.on('value', cacheSync);
+    await targetRef.once('value');
+
     let failKey = null;
-    const res = await targetRef.transaction((data) => {
-      if (!data || data.status === 'closed' || data.hostLeft) {
-        failKey = 'roomNotFound';
-        return;
-      }
-      if (isRoomExpired(data)) {
-        failKey = 'roomExpired';
-        return null; // remove expired room
-      }
-      const players = Array.isArray(data.players) ? data.players.slice() : [];
-      let myIndex = players.findIndex((p) => p && p.id === clientId);
-
-      if (myIndex === -1) {
-        if (data.status !== 'waiting') {
-          failKey = 'roomStarted';
+    let res;
+    try {
+      res = await targetRef.transaction((data) => {
+        failKey = null;
+        if (!data || data.status === 'closed' || data.hostLeft) {
+          failKey = 'roomNotFound';
           return;
         }
-        if (players.length >= 4) {
-          failKey = 'roomFull';
-          return;
+        if (isRoomExpired(data)) {
+          failKey = 'roomExpired';
+          return null;
         }
-        myIndex = players.length;
-        players.push({ id: clientId, name: `${myIndex + 1}P`, nickname: nickname || '' });
-      } else if (nickname !== undefined) {
-        players[myIndex] = { ...players[myIndex], nickname: nickname || '' };
-      }
+        const players = Array.isArray(data.players) ? data.players.slice() : [];
+        let myIndex = players.findIndex((p) => p && p.id === clientId);
 
-      return {
-        ...data,
-        players,
-        lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
-      };
-    });
+        if (myIndex === -1) {
+          if (data.status !== 'waiting') {
+            failKey = 'roomStarted';
+            return;
+          }
+          if (players.length >= 4) {
+            failKey = 'roomFull';
+            return;
+          }
+          myIndex = players.length;
+          players.push({ id: clientId, name: `${myIndex + 1}P`, nickname: nickname || '' });
+        } else if (nickname !== undefined) {
+          players[myIndex] = { ...players[myIndex], nickname: nickname || '' };
+        }
+
+        return {
+          ...data,
+          players,
+          lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+        };
+      });
+    } finally {
+      targetRef.off('value', cacheSync);
+    }
 
     if (failKey) {
       const err = new Error(failKey);
