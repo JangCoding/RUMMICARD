@@ -78,6 +78,7 @@
   let connRef = null;
   let connListener = null;
   let activeDisconnectRef = null;
+  let activePublicDisconnectRef = null;
 
   function detachRoom() {
     if (activeDisconnectRef) {
@@ -85,6 +86,12 @@
         activeDisconnectRef.onDisconnect().cancel();
       } catch {}
       activeDisconnectRef = null;
+    }
+    if (activePublicDisconnectRef) {
+      try {
+        activePublicDisconnectRef.onDisconnect().cancel();
+      } catch {}
+      activePublicDisconnectRef = null;
     }
     if (connRef && connListener) {
       connRef.off('value', connListener);
@@ -99,7 +106,7 @@
     roomListener = null;
   }
 
-  function attachHostDisconnect(targetRef) {
+  function attachHostDisconnect(targetRef, roomCode) {
     if (!db) return;
     connRef = db.ref('.info/connected');
     connListener = (snap) => {
@@ -109,12 +116,30 @@
         targetRef.onDisconnect().update({
           hostDisconnectedAt: firebase.database.ServerValue.TIMESTAMP,
         });
+        if (roomCode) {
+          const pubRef = db.ref(`publicRooms/${roomCode}`);
+          activePublicDisconnectRef = pubRef;
+          pubRef.onDisconnect().remove();
+        }
       }
     };
     connRef.on('value', connListener);
   }
 
-  async function createRoom(nickname, onUpdate) {
+  async function syncPublicIndex(roomCode, isPublic, status, playerCount) {
+    if (!db || !roomCode) return;
+    const pubRef = db.ref(`publicRooms/${roomCode}`);
+    if (isPublic && status === 'waiting' && playerCount < 4) {
+      await pubRef.set({
+        playerCount,
+        lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+      });
+    } else {
+      await pubRef.remove();
+    }
+  }
+
+  async function createRoom(nickname, isPublic, onUpdate) {
     if (!db) throw new Error('Firebase Realtime Database not initialized');
     detachRoom();
     const clientId = await ensureAuth();
@@ -125,11 +150,12 @@
       const candidateRef = db.ref(`rooms/${code}`);
       const res = await candidateRef.transaction((current) => {
         if (current && !isRoomExpired(current) && current.status !== 'closed') {
-          return; // abort collision
+          return;
         }
         return {
           hostId: clientId,
           status: 'waiting',
+          isPublic: Boolean(isPublic),
           hostLeft: false,
           createdAt: ts,
           lastActiveAt: ts,
@@ -139,7 +165,8 @@
 
       if (res.committed) {
         roomRef = candidateRef;
-        attachHostDisconnect(roomRef);
+        attachHostDisconnect(roomRef, code);
+        await syncPublicIndex(code, Boolean(isPublic), 'waiting', 1);
         roomListener = (snap) => {
           const data = snap.val();
           if (data) onUpdate(data, clientId);
@@ -149,6 +176,15 @@
       }
     }
     throw new Error('Could not allocate room code');
+  }
+
+  async function setRoomVisibility(roomCode, isPublic, playerCount) {
+    if (!db || !roomCode) return;
+    await db.ref(`rooms/${roomCode}`).update({
+      isPublic: Boolean(isPublic),
+      lastActiveAt: firebase.database.ServerValue.TIMESTAMP,
+    });
+    await syncPublicIndex(roomCode, Boolean(isPublic), 'waiting', playerCount);
   }
 
   async function updateHostNickname(roomCode, nickname) {
@@ -211,18 +247,58 @@
       throw err;
     }
 
+    const finalRoom = res.snapshot.val();
+    if (finalRoom) {
+      syncPublicIndex(roomCode, Boolean(finalRoom.isPublic), finalRoom.status, finalRoom.players.length).catch(() => {});
+    }
+
     roomRef = targetRef;
     roomListener = (s) => {
       const val = s.val();
       if (val) {
         if (val.hostId === clientId && !connRef) {
-          attachHostDisconnect(roomRef);
+          attachHostDisconnect(roomRef, roomCode);
         }
         onUpdate(val, clientId);
       }
     };
     roomRef.on('value', roomListener);
     return { clientId };
+  }
+
+  async function joinRandomPublicRoom(nickname, onUpdate) {
+    if (!db) throw new Error('Firebase Realtime Database not initialized');
+    const snap = await db.ref('publicRooms').once('value');
+    const map = snap.val();
+    if (!map) {
+      const err = new Error('noPublicRooms');
+      err.i18nKey = 'noPublicRooms';
+      throw err;
+    }
+
+    const candidates = Object.entries(map)
+      .filter(([, meta]) => meta && !isRoomExpired(meta) && (meta.playerCount || 0) < 4)
+      .map(([code]) => code);
+
+    // Shuffle candidates
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+
+    for (const code of candidates) {
+      try {
+        await joinRoom(code, nickname, onUpdate);
+        return { roomCode: code };
+      } catch {
+        // Stale or full; clean up index entry if expired/missing and try next
+        db.ref(`publicRooms/${code}`).remove().catch(() => {});
+      }
+    }
+
+    const err = new Error('noPublicRooms');
+    err.i18nKey = 'noPublicRooms';
+    throw err;
   }
 
   async function kickPlayer(roomCode, playerIndex) {
@@ -251,6 +327,7 @@
     detachRoom();
     try {
       if (isHost) {
+        await db.ref(`publicRooms/${roomCode}`).remove();
         const snap = await targetRef.child('status').once('value');
         if (snap.val() === 'waiting') {
           await targetRef.remove();
@@ -262,7 +339,7 @@
           });
         }
       } else {
-        await targetRef.transaction((data) => {
+        const txRes = await targetRef.transaction((data) => {
           if (!data || data.status !== 'waiting') return data;
           const players = Array.isArray(data.players) ? data.players.slice() : [];
           const next = players
@@ -270,12 +347,17 @@
             .map((p, idx) => ({ ...p, name: `${idx + 1}P` }));
           return { ...data, players: next };
         });
+        const updated = txRes && txRes.snapshot && txRes.snapshot.val();
+        if (updated) {
+          await syncPublicIndex(roomCode, Boolean(updated.isPublic), updated.status, (updated.players || []).length);
+        }
       }
     } catch {}
   }
 
   async function startOnlineGame(roomCode, initialGameState) {
     if (!db) return;
+    await db.ref(`publicRooms/${roomCode}`).remove().catch(() => {});
     await db.ref(`rooms/${roomCode}`).update({
       status: 'playing',
       hostLeft: false,
@@ -312,8 +394,10 @@
     HOST_GRACE_MS,
     ensureAuth,
     createRoom,
+    setRoomVisibility,
     updateHostNickname,
     joinRoom,
+    joinRandomPublicRoom,
     kickPlayer,
     leaveRoom,
     startOnlineGame,

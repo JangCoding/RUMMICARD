@@ -34,7 +34,9 @@
   const modeLocalBtn = document.getElementById('modeLocalBtn');
   const modeOnlineBtn = document.getElementById('modeOnlineBtn');
   const lobbyPlayBtn = document.getElementById('lobbyPlayBtn');
+  const lobbyQuickJoinBtn = document.getElementById('lobbyQuickJoinBtn');
   const lobbyJoinBtn = document.getElementById('lobbyJoinBtn');
+  const lobbyFeedbackEl = document.getElementById('lobbyFeedback');
   const lobbyBackBtn = document.getElementById('lobbyBackBtn');
   const likeBtn = document.getElementById('likeBtn');
   const likeCountEl = document.getElementById('likeCount');
@@ -42,6 +44,9 @@
 
   const createRoomModal = document.getElementById('createRoomModal');
   const closeCreateRoomBtn = document.getElementById('closeCreateRoomBtn');
+  const roomVisSwitchEl = document.getElementById('roomVisSwitch');
+  const roomPublicBtn = document.getElementById('roomPublicBtn');
+  const roomPrivateBtn = document.getElementById('roomPrivateBtn');
   const roomCodeDisplayEl = document.getElementById('roomCodeDisplay');
   const copyCodeBtn = document.getElementById('copyCodeBtn');
   const hostNicknameInput = document.getElementById('hostNicknameInput');
@@ -1053,6 +1058,7 @@
   let currentRoomCode = '';
   let roomPlayers = [{ name: '1P', nickname: '' }];
   let isRoomHost = true;
+  let isRoomPublic = true;
   let pendingKickIndex = null;
   let lastSyncedTurnSig = '';
   let hostGraceTimer = null;
@@ -1139,6 +1145,9 @@
     }
 
     isRoomHost = roomData.hostId === clientId;
+    if (typeof roomData.isPublic === 'boolean') {
+      isRoomPublic = roomData.isPublic;
+    }
     roomPlayers = players.map((p) => ({ name: p.name, nickname: p.nickname || '' }));
     if (pendingKickIndex !== null && pendingKickIndex >= roomPlayers.length) {
       pendingKickIndex = null;
@@ -1250,6 +1259,9 @@
       roomPlayerSlotsEl.appendChild(slot);
     });
     hostNicknameInput.classList.toggle('hidden', !isRoomHost);
+    roomVisSwitchEl.classList.toggle('hidden', !isRoomHost);
+    roomPublicBtn.classList.toggle('active', isRoomPublic);
+    roomPrivateBtn.classList.toggle('active', !isRoomPublic);
     roomWaitingHintEl.classList.toggle('hidden', roomPlayers.length > 1);
     startOnlineGameBtn.disabled = !isRoomHost || roomPlayers.length < 2;
     startOnlineGameBtn.textContent = isRoomHost ? t('startGame') : t('waitingHost');
@@ -1260,6 +1272,7 @@
     hostNicknameInput.value = savedNick;
     roomPlayers = [{ name: '1P', nickname: savedNick }];
     isRoomHost = true;
+    isRoomPublic = true;
     pendingKickIndex = null;
     shareFeedbackEl.textContent = '';
     shareFeedbackEl.className = 'room-feedback';
@@ -1269,7 +1282,11 @@
       renderRoomSlots();
       createRoomModal.classList.remove('hidden');
       try {
-        const { roomCode } = await window.RummiOnline.createRoom(savedNick, handleOnlineRoomUpdate);
+        const { roomCode } = await window.RummiOnline.createRoom(
+          savedNick,
+          isRoomPublic,
+          handleOnlineRoomUpdate
+        );
         currentRoomCode = roomCode;
         roomCodeDisplayEl.textContent = currentRoomCode;
       } catch (err) {
@@ -1288,15 +1305,54 @@
     lobbyMode = 'local';
     modeLocalBtn.classList.add('active');
     modeOnlineBtn.classList.remove('active');
+    lobbyQuickJoinBtn.classList.add('hidden');
     lobbyJoinBtn.classList.add('hidden');
+    lobbyFeedbackEl.textContent = '';
   });
 
   modeOnlineBtn.addEventListener('click', () => {
     lobbyMode = 'online';
     modeOnlineBtn.classList.add('active');
     modeLocalBtn.classList.remove('active');
+    lobbyQuickJoinBtn.classList.remove('hidden');
     lobbyJoinBtn.classList.remove('hidden');
+    lobbyFeedbackEl.textContent = '';
   });
+
+  let quickJoinBusy = false;
+  lobbyQuickJoinBtn.addEventListener('click', async () => {
+    if (quickJoinBusy) return;
+    if (!window.RummiOnline || !window.RummiOnline.isAvailable()) return;
+    quickJoinBusy = true;
+    lobbyFeedbackEl.textContent = '';
+    try {
+      const nick = getSavedNickname();
+      const { roomCode } = await window.RummiOnline.joinRandomPublicRoom(nick, handleOnlineRoomUpdate);
+      currentRoomCode = roomCode;
+      roomCodeDisplayEl.textContent = roomCode;
+      shareFeedbackEl.textContent = '';
+      createRoomModal.classList.remove('hidden');
+    } catch (err) {
+      lobbyFeedbackEl.textContent = err.i18nKey ? t(err.i18nKey) : err.message || t('noPublicRooms');
+      lobbyFeedbackEl.className = 'room-feedback error';
+    } finally {
+      quickJoinBusy = false;
+    }
+  });
+
+  async function setRoomPublicState(pub) {
+    if (!isRoomHost || isRoomPublic === pub) return;
+    isRoomPublic = pub;
+    renderRoomSlots();
+    if (window.RummiOnline && window.RummiOnline.isAvailable() && currentRoomCode) {
+      try {
+        await window.RummiOnline.setRoomVisibility(currentRoomCode, isRoomPublic, roomPlayers.length);
+      } catch {}
+    }
+  }
+
+  roomPublicBtn.addEventListener('click', () => setRoomPublicState(true));
+  roomPrivateBtn.addEventListener('click', () => setRoomPublicState(false));
 
   lobbyPlayBtn.addEventListener('click', () => {
     if (lobbyMode === 'local') {
@@ -1552,6 +1608,7 @@
       lobbyMode = 'online';
       modeOnlineBtn.classList.add('active');
       modeLocalBtn.classList.remove('active');
+      lobbyQuickJoinBtn.classList.remove('hidden');
       lobbyJoinBtn.classList.remove('hidden');
       joinNicknameInput.value = getSavedNickname();
       joinRoomInput.value = cleanCode;

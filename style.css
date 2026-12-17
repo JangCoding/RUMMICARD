@@ -1499,3 +1499,25 @@ body.dos-mode .room-waiting-hint {
   background: rgba(12, 12, 12, 0.8);
   color: #8e8e8e;
 }
+
+.room-vis-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--bg-bar);
+  padding: 4px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
+.room-vis-btn {
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+}
+
+.room-vis-btn.active {
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: 0 2px 5px rgba(61, 53, 46, 0.12);
+}
