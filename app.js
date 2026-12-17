@@ -906,6 +906,10 @@
       playerHandEl,
       handAreaEl,
       canInteract: () => !state.gameOver && isMyTurn(),
+      canMoveBoardCard: (cardId) => {
+        const p = getCurrentPlayer();
+        return (p && p.registered) || isFromTurnHand(cardId);
+      },
       isFromTurnHand,
       getSelectedIds: () => state.selected.map((s) => s.cardId),
       isSelected,

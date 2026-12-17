@@ -7,6 +7,7 @@
       playerHandEl,
       handAreaEl,
       canInteract,
+      canMoveBoardCard,
       isFromTurnHand,
       getSelectedIds,
       isSelected,
@@ -40,7 +41,7 @@
       }
       const source = cardEl.dataset.source;
       const cardId = cardEl.dataset.cardId;
-      if (source === 'board' && !isFromTurnHand(cardId)) {
+      if (source === 'board' && !canMoveBoardCard(cardId)) {
         e.preventDefault();
         onBlockedBoardDrag();
         return;
@@ -145,7 +146,7 @@
 
         if (!touchDrag.active) {
           if (Math.hypot(dx, dy) < 8) return;
-          if (touchDrag.source === 'board' && !isFromTurnHand(touchDrag.cardId)) {
+          if (touchDrag.source === 'board' && !canMoveBoardCard(touchDrag.cardId)) {
             touchDrag = null;
             onBlockedBoardDrag();
             return;
