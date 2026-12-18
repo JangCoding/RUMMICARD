@@ -18,6 +18,7 @@
     short_straight: 'S-Straight',
     long_straight: 'L-Straight',
     full_house: 'Full House',
+    flush: 'Flush',
   };
 
   function rankLabel(rank) {
@@ -320,6 +321,33 @@
     }
     if (threeCardCandidate) return threeCardCandidate;
     if (straightCandidate) return straightCandidate;
+
+    // 7. Flush: 5 cards of the same suit (non-consecutive, since L-Straight/Royal SF take priority)
+    if (len === 5 && nonJokers.length >= 1 && uniqueSuits.size === 1) {
+      const usedRanks = new Set(nonJokers.map((c) => c.rank));
+      let score = nonJokers.reduce((sum, c) => sum + cardRankValue(c.rank), 0);
+      // Each joker fills the highest unused rank of that suit (K=13 down to 1)
+      let remainingJokers = jokerCount;
+      for (let r = 13; r >= 1 && remainingJokers > 0; r--) {
+        if (!usedRanks.has(r)) {
+          score += cardRankValue(r);
+          usedRanks.add(r);
+          remainingJokers--;
+        }
+      }
+      return {
+        valid: true,
+        type: 'flush',
+        name: MELD_NAMES.flush,
+        score,
+        canFirstRegister: true,
+        isRoyalStraightFlush: false,
+        orderedIds: null,
+        reasonKey: null,
+        reasonParams: null,
+        reason: null,
+      };
+    }
 
     return invalidResult('errInvalidMeld', '허용된 족보 조건에 맞지 않습니다.');
   }

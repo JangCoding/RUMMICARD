@@ -119,3 +119,20 @@ test('validateTurnEnd enforces 12+ first registration and no 2 Card on first reg
 test('calculateHandScore sums card values with Joker = 12', () => {
   assert.equal(R.calculateHandScore([c('S', 1), c('H', 11), jk(1)]), 1 + 10 + 12);
 });
+
+test('Flush (5 same-suit non-consecutive) is valid and Royal SF takes priority', () => {
+  const fl = R.evaluateMeld([c('H', 2), c('H', 5), c('H', 7), c('H', 9), c('H', 13)]);
+  assert.equal(fl.valid, true);
+  assert.equal(fl.type, 'flush');
+  assert.equal(fl.score, 2 + 5 + 7 + 9 + 12);
+  assert.equal(fl.canFirstRegister, true);
+
+  const flJk = R.evaluateMeld([c('S', 2), c('S', 5), c('S', 7), c('S', 9), jk(1)]);
+  assert.equal(flJk.valid, true);
+  assert.equal(flJk.type, 'flush');
+  assert.equal(flJk.score, 2 + 5 + 7 + 9 + 12); // joker takes K=12
+
+  // 10-J-Q-K-A same suit must still be Royal SF, not Flush
+  const rsf = R.evaluateMeld([c('D', 10), c('D', 11), c('D', 12), c('D', 13), c('D', 1)]);
+  assert.equal(rsf.isRoyalStraightFlush, true);
+});
